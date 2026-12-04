@@ -1,0 +1,696 @@
+'use client';
+
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ExternalLink,
+  GraduationCap,
+  ListChecks,
+  LogOut,
+  Plus,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
+import {
+  AsyncState,
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  Input,
+  PageContainer,
+  StatusBadge,
+} from '@/components/ui';
+import { ListingGrid, type ListingCardDTO } from '@/components/listing-card';
+import { profileInput } from '@/features/profiles/contracts';
+import { ClientError, request } from './api';
+import { useResource } from './resource';
+
+export type ProfileDTO = {
+  displayName: string;
+  departmentId: string | null;
+  department: { name: string } | null;
+  university: { name: string };
+};
+
+export type DepartmentOption = {
+  id: string;
+  name: string;
+};
+
+export type PublicProfileDTO = {
+  userId: string;
+  displayName: string;
+  universityName: string;
+  departmentName: string | null;
+  isSelf: boolean;
+  isBlocked: boolean;
+  activeListings: ListingCardDTO[];
+};
+
+type OwnListingsPage = {
+  items: ListingCardDTO[];
+  nextCursor: string | null;
+};
+
+function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'K';
+  if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase('tr-TR');
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toLocaleUpperCase('tr-TR');
+}
+
+export function ProfileOnboardingForm({
+  departments,
+  nextPath,
+  onCreated,
+}: {
+  departments: DepartmentOption[];
+  nextPath: string;
+  onCreated?: (profile: ProfileDTO) => void;
+}) {
+  const router = useRouter();
+  const departmentSelectId = useId();
+  const [displayName, setDisplayName] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    const parsed = profileInput.safeParse({
+      displayName,
+      departmentId: departmentId || null,
+    });
+    if (!parsed.success) {
+      setError('Görünen adın 2 ile 60 karakter arasında olmalı ve yalnızca harf, rakam veya temel noktalama içermelidir.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const created = await request<ProfileDTO>('/api/profile', {
+        method: 'POST',
+        body: JSON.stringify(parsed.data),
+      });
+      if (onCreated) {
+        onCreated(created);
+        router.refresh();
+      } else {
+        router.replace(nextPath);
+        router.refresh();
+      }
+    } catch (failure) {
+      if (failure instanceof ClientError) {
+        if (failure.status === 401) {
+          router.replace('/giris?next=' + encodeURIComponent(nextPath));
+          return;
+        }
+        if (failure.status === 409 && failure.code === 'PROFILE_EXISTS') {
+          router.replace(nextPath);
+          router.refresh();
+          return;
+        }
+        setError(failure.message);
+      } else {
+        setError('Bağlantını kontrol edip tekrar dene.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-5">
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <p className="flex items-center gap-2 text-sm font-bold text-[var(--forest)]">
+          <ShieldCheck size={18} aria-hidden="true" />
+          Öğrenci e-postası doğrulandı
+        </p>
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          E-posta adresin diğer üyelere hiçbir zaman gösterilmez. E-posta doğrulaması aktif öğrencilik garantisi değildir.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="grid gap-4">
+        <Input
+          label="Görünen ad"
+          name="displayName"
+          required
+          minLength={2}
+          maxLength={60}
+          autoComplete="name"
+          placeholder="Örn. Deniz Kaya"
+          hint="Kampüsteki diğer öğrenciler ilanlarında ve sohbetlerde bu adı görür."
+          value={displayName}
+          onChange={(event) => setDisplayName(event.target.value)}
+        />
+
+        <div className="campus-field">
+          <label htmlFor={departmentSelectId} className="campus-field__label">
+            Bölüm (isteğe bağlı)
+          </label>
+          <select
+            id={departmentSelectId}
+            name="departmentId"
+            className="campus-input"
+            value={departmentId}
+            onChange={(event) => setDepartmentId(event.target.value)}
+          >
+            <option value="">Bölüm seçilmedi</option>
+            {departments.map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.name}
+              </option>
+            ))}
+          </select>
+          <p className="campus-field__hint">Bölümünü daha sonra profilinden veya ayarlardan değiştirebilirsin.</p>
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+
+        <Button type="submit" disabled={busy} size="lg">
+          {busy ? 'Profil oluşturuluyor…' : 'Profilimi oluştur ve devam et'}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+export function ProfileWorkspace({
+  initialProfile,
+  departments,
+  userId,
+  isModerator = false,
+}: {
+  initialProfile: ProfileDTO | null;
+  departments: DepartmentOption[];
+  userId: string;
+  isModerator?: boolean;
+}) {
+  const router = useRouter();
+  const departmentSelectId = useId();
+  const [profile, setProfile] = useState<ProfileDTO | null>(initialProfile);
+  const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? '');
+  const [departmentId, setDepartmentId] = useState(initialProfile?.departmentId ?? '');
+  const [saving, setSaving] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const listingsResource = useResource<OwnListingsPage>(profile ? '/api/me/listings?limit=4' : null);
+
+  useEffect(() => {
+    if (listingsResource.error?.status === 401) {
+      router.replace('/giris?next=' + encodeURIComponent('/profil'));
+    }
+  }, [listingsResource.error, router]);
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    const parsed = profileInput.safeParse({
+      displayName,
+      departmentId: departmentId || null,
+    });
+    if (!parsed.success) {
+      setError('Görünen adın 2 ile 60 karakter arasında olmalı ve geçerli karakterler içermelidir.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await request<ProfileDTO>('/api/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(parsed.data),
+      });
+      setProfile(updated);
+      setDisplayName(updated.displayName);
+      setDepartmentId(updated.departmentId ?? '');
+      setNotice('Profil bilgilerin güncellendi.');
+      router.refresh();
+    } catch (failure) {
+      if (failure instanceof ClientError && failure.status === 401) {
+        router.replace('/giris?next=' + encodeURIComponent('/profil'));
+        return;
+      }
+      setError(failure instanceof ClientError ? failure.message : 'Profil güncellenemedi. Tekrar dene.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    setError('');
+    try {
+      await request('/api/auth/sign-out', { method: 'POST', body: '{}' });
+      router.replace('/giris');
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof ClientError ? failure.message : 'Çıkış yapılamadı. Tekrar dene.');
+      setSigningOut(false);
+    }
+  }
+
+  if (!profile) {
+    return (
+      <PageContainer size="narrow" className="py-8 sm:py-14">
+        <Card className="mx-auto grid max-w-lg gap-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[var(--forest)]">
+              İLK ADIM · PROFİLİNİ TAMAMLA
+            </p>
+            <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Kampüs profilini oluştur</h1>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              İlan yayınlamak ve kampüs içi mesajlaşmak için görünen adını belirle.
+            </p>
+          </div>
+          <ProfileOnboardingForm
+            departments={departments}
+            nextPath="/profil"
+            onCreated={(created) => {
+              setProfile(created);
+              setDisplayName(created.displayName);
+              setDepartmentId(created.departmentId ?? '');
+            }}
+          />
+        </Card>
+      </PageContainer>
+    );
+  }
+
+  return (
+    <PageContainer className="py-7 md:py-10">
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--forest)]">
+            {profile.university.name} · HESABIM
+          </p>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight md:text-4xl">Profilim</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href="/ilan/yeni">
+            <Plus size={18} aria-hidden="true" />
+            İlan ver
+          </ButtonLink>
+          <ButtonLink href="/ilanlarim" variant="secondary">
+            <ListChecks size={18} aria-hidden="true" />
+            İlanlarım
+          </ButtonLink>
+          <ButtonLink href="/ayarlar" variant="secondary">
+            <Settings size={18} aria-hidden="true" />
+            Ayarlar
+          </ButtonLink>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <div className="grid content-start gap-6">
+          <Card className="grid gap-5">
+            <div className="flex items-start gap-4">
+              <div
+                aria-hidden="true"
+                className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[var(--forest)] text-lg font-extrabold text-[var(--lime)]"
+              >
+                {initialsFor(profile.displayName)}
+              </div>
+              <div className="min-w-0">
+                <h2 className="break-words text-xl font-extrabold tracking-tight">{profile.displayName}</h2>
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--muted)]">
+                  <GraduationCap size={16} aria-hidden="true" className="shrink-0 text-[var(--forest)]" />
+                  <span className="break-words">{profile.department?.name ?? 'Bölüm belirtilmedi'}</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[var(--surface)] p-4">
+              <p className="flex items-center gap-2 text-sm font-bold text-[var(--forest)]">
+                <ShieldCheck size={18} aria-hidden="true" className="shrink-0" />
+                Öğrenci e-postası doğrulandı
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                E-posta doğrulaması aktif öğrencilik garantisi değildir.
+              </p>
+            </div>
+
+            <div className="grid gap-2 border-t border-[var(--border)] pt-4">
+              <ButtonLink href={`/profil/${encodeURIComponent(userId)}`} variant="secondary">
+                <ExternalLink size={17} aria-hidden="true" />
+                Herkese açık profilimi gör
+              </ButtonLink>
+              {isModerator && (
+                <ButtonLink href="/yonetim/raporlar" variant="forest">
+                  <ShieldAlert size={17} aria-hidden="true" />
+                  Moderasyon raporları
+                </ButtonLink>
+              )}
+              <Button variant="ghost" onClick={handleSignOut} disabled={signingOut}>
+                <LogOut size={17} aria-hidden="true" />
+                {signingOut ? 'Çıkış yapılıyor…' : 'Çıkış yap'}
+              </Button>
+            </div>
+          </Card>
+
+          <Card className="grid gap-4">
+            <div>
+              <h2 className="text-lg font-extrabold tracking-tight">Profil bilgilerini düzenle</h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">
+                Değişikliklerin ilanlarında ve kampüs profilinde hemen görünür.
+              </p>
+            </div>
+
+            <form onSubmit={handleSave} className="grid gap-4">
+              <Input
+                label="Görünen ad"
+                name="displayName"
+                required
+                minLength={2}
+                maxLength={60}
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+              />
+
+              <div className="campus-field">
+                <label htmlFor={departmentSelectId} className="campus-field__label">
+                  Bölüm
+                </label>
+                <select
+                  id={departmentSelectId}
+                  name="departmentId"
+                  className="campus-input"
+                  value={departmentId}
+                  onChange={(event) => setDepartmentId(event.target.value)}
+                >
+                  <option value="">Bölüm seçilmedi</option>
+                  {departments.map((department) => (
+                    <option key={department.id} value={department.id}>
+                      {department.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {error && (
+                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+                >
+                  <Check size={18} aria-hidden="true" />
+                  {notice}
+                </p>
+              )}
+
+              <Button type="submit" disabled={saving}>
+                {saving ? 'Kaydediliyor…' : 'Değişiklikleri kaydet'}
+              </Button>
+            </form>
+          </Card>
+        </div>
+
+        <section aria-labelledby="profil-ilanlarim-baslik" className="grid content-start gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="profil-ilanlarim-baslik" className="text-2xl font-extrabold tracking-tight">
+                Son ilanlarım
+              </h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">
+                Taslak, yayında, ayrılmış veya satılmış ilanlarını yönet.
+              </p>
+            </div>
+            <Link
+              href="/ilanlarim"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--forest)] hover:underline"
+            >
+              Tüm ilanları yönet
+              <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+
+          {listingsResource.error ? (
+            <AsyncState
+              status={listingsResource.error.status === 0 ? 'offline' : 'error'}
+              title={
+                listingsResource.error.status === 401
+                  ? 'Giriş yapman gerekiyor'
+                  : 'İlanların yüklenemedi'
+              }
+              description={listingsResource.error.message}
+              action={
+                listingsResource.error.status === 401 ? (
+                  <ButtonLink href="/giris?next=%2Fprofil">Giriş yap</ButtonLink>
+                ) : (
+                  <Button variant="secondary" onClick={() => void listingsResource.refresh()}>
+                    Tekrar dene
+                  </Button>
+                )
+              }
+            />
+          ) : listingsResource.loading ? (
+            <div role="status" className="grid grid-cols-2 gap-4">
+              {[1, 2].map((item) => (
+                <div key={item} className="campus-route-skeleton__card">
+                  <div className="campus-skeleton campus-route-skeleton__image" />
+                  <div className="campus-skeleton campus-route-skeleton__line" />
+                  <div className="campus-skeleton campus-route-skeleton__line campus-route-skeleton__line--short" />
+                </div>
+              ))}
+              <span className="sr-only">İlanların yükleniyor…</span>
+            </div>
+          ) : listingsResource.data?.items.length ? (
+            <div className="grid gap-4">
+              <ListingGrid listings={listingsResource.data.items} className="lg:!grid-cols-2" />
+              <div className="flex flex-wrap justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                <p className="text-sm text-[var(--muted)]">
+                  Rezervasyon, satış ve arşivleme işlemleri için ilan yönetimine geçebilirsin.
+                </p>
+                <ButtonLink href="/ilanlarim" variant="forest" size="sm">
+                  İlan yönetimine git
+                </ButtonLink>
+              </div>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<BookOpen />}
+              title="Henüz ilanın yok"
+              description="Artık kullanmadığın ders kitaplarını fotoğraflayıp kampüsündeki arkadaşlarınla paylaşabilirsin."
+              action={
+                <ButtonLink href="/ilan/yeni">
+                  <Plus size={18} aria-hidden="true" />
+                  İlk ilanını oluştur
+                </ButtonLink>
+              }
+            />
+          )}
+        </section>
+      </div>
+    </PageContainer>
+  );
+}
+
+export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
+  const router = useRouter();
+  const [blocked, setBlocked] = useState(profile.isBlocked);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [listings, setListings] = useState<ListingCardDTO[]>(profile.activeListings);
+  const [favPendingId, setFavPendingId] = useState<string | null>(null);
+
+  async function toggleBlock() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const nextBlocked = !blocked;
+      const result = await request<{ blocked: boolean }>(
+        `/api/blocks/${encodeURIComponent(profile.userId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ blocked: nextBlocked }),
+        },
+      );
+      setBlocked(result.blocked);
+      setNotice(
+        result.blocked
+          ? 'Kullanıcı engellendi. Yeni mesaj ve teklif gönderimi kapatıldı.'
+          : 'Kullanıcının engeli kaldırıldı.',
+      );
+    } catch (failure) {
+      if (failure instanceof ClientError && failure.status === 401) {
+        router.replace('/giris?next=' + encodeURIComponent(`/profil/${profile.userId}`));
+        return;
+      }
+      setError(failure instanceof ClientError ? failure.message : 'İşlem tamamlanamadı.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleFavorite(listingId: string) {
+    const current = listings.find((item) => item.id === listingId);
+    if (!current || favPendingId) return;
+    setFavPendingId(listingId);
+    setError('');
+    try {
+      const nextFavorite = !current.isFavorite;
+      await request(`/api/favorites/${encodeURIComponent(listingId)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ favorite: nextFavorite }),
+      });
+      setListings((prev) =>
+        prev.map((item) => (item.id === listingId ? { ...item, isFavorite: nextFavorite } : item)),
+      );
+    } catch (failure) {
+      if (failure instanceof ClientError && failure.status === 401) {
+        router.replace('/giris?next=' + encodeURIComponent(`/profil/${profile.userId}`));
+        return;
+      }
+      setError(failure instanceof ClientError ? failure.message : 'Favori güncellenemedi.');
+    } finally {
+      setFavPendingId(null);
+    }
+  }
+
+  return (
+    <PageContainer className="py-7 md:py-10">
+      <div className="mb-6">
+        <ButtonLink href="/kesfet" variant="ghost">
+          <ArrowLeft size={18} aria-hidden="true" />
+          Keşfet’e dön
+        </ButtonLink>
+      </div>
+
+      <Card className="mb-8 flex flex-wrap items-start justify-between gap-6">
+        <div className="flex min-w-0 items-start gap-4">
+          <div
+            aria-hidden="true"
+            className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[var(--forest)] text-xl font-extrabold text-[var(--lime)]"
+          >
+            {initialsFor(profile.displayName)}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="break-words text-2xl font-extrabold tracking-tight md:text-3xl">
+                {profile.displayName}
+              </h1>
+              {profile.isSelf && <StatusBadge label="Senin profilin" tone="positive" />}
+              {blocked && <StatusBadge label="Engellendi" tone="negative" />}
+            </div>
+            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+              <span className="inline-flex items-center gap-1.5">
+                <UserRound size={15} aria-hidden="true" className="text-[var(--forest)]" />
+                {profile.universityName}
+              </span>
+              {profile.departmentName && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <GraduationCap size={16} aria-hidden="true" className="text-[var(--forest)]" />
+                    {profile.departmentName}
+                  </span>
+                </>
+              )}
+            </p>
+            <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-[var(--forest)]">
+              <ShieldCheck size={18} aria-hidden="true" className="shrink-0" />
+              Öğrenci e-postası doğrulandı
+            </p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              E-posta doğrulaması aktif öğrencilik garantisi değildir.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {profile.isSelf ? (
+            <>
+              <ButtonLink href="/profil" variant="secondary">
+                Profilimi düzenle
+              </ButtonLink>
+              <ButtonLink href="/ilanlarim">İlanlarımı yönet</ButtonLink>
+            </>
+          ) : (
+            <Button
+              variant={blocked ? 'secondary' : 'ghost'}
+              onClick={toggleBlock}
+              disabled={busy}
+            >
+              {busy ? 'İşleniyor…' : blocked ? 'Engeli kaldır' : 'Kullanıcıyı engelle'}
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {error && (
+        <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="mb-5 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+        >
+          {notice}
+        </p>
+      )}
+
+      <section aria-labelledby="aktif-ilanlar-baslik">
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="aktif-ilanlar-baslik" className="text-2xl font-extrabold tracking-tight">
+            Aktif ilanlar
+          </h2>
+          <p className="text-sm text-[var(--muted)]">{listings.length} aktif ilan</p>
+        </div>
+
+        {listings.length > 0 ? (
+          <ListingGrid
+            listings={listings}
+            onFavoriteToggle={profile.isSelf ? undefined : toggleFavorite}
+          />
+        ) : (
+          <EmptyState
+            icon={<BookOpen />}
+            title="Şu an aktif ilan yok"
+            description={
+              profile.isSelf
+                ? 'Yeni bir ders kitabı ilanı yayınladığında burada görünür.'
+                : 'Bu üyenin şu anda yayında olan bir ders kitabı ilanı bulunmuyor.'
+            }
+            action={
+              profile.isSelf ? (
+                <ButtonLink href="/ilan/yeni">
+                  <Plus size={18} aria-hidden="true" />
+                  İlan oluştur
+                </ButtonLink>
+              ) : (
+                <ButtonLink href="/kesfet" variant="secondary">
+                  Diğer ilanları keşfet
+                </ButtonLink>
+              )
+            }
+          />
+        )}
+      </section>
+    </PageContainer>
+  );
+}
