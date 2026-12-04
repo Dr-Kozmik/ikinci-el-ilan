@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
+import { E2E_BASE_URL } from './helpers/env';
 import { createSyntheticBookPng, isMinioAvailable } from './helpers/fixtures';
 
-const ORIGIN = 'http://127.0.0.1:3000';
+const ORIGIN = E2E_BASE_URL;
 
 test.describe('Definition of Done end-to-end marketplace flow', () => {
   test('A publishes Termodinamik II, B negotiates live, A reserves & sells, C is denied private resources', async ({

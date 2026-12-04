@@ -1,10 +1,12 @@
 import 'dotenv/config';
 import { defineConfig } from '@playwright/test';
+import { E2E_BASE_URL, E2E_PORT, getE2eDatabaseUrl } from './tests/e2e/helpers/env';
 
-const BASE_URL = 'http://127.0.0.1:3000';
+const E2E_DATABASE_URL = getE2eDatabaseUrl();
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -14,7 +16,7 @@ export default defineConfig({
   },
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: {
-    baseURL: BASE_URL,
+    baseURL: E2E_BASE_URL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     locale: 'tr-TR',
@@ -42,13 +44,14 @@ export default defineConfig({
   ],
   webServer: {
     command: 'pnpm build && pnpm start',
-    url: `${BASE_URL}/api/ready`,
+    url: `${E2E_BASE_URL}/api/ready`,
     timeout: 180_000,
     reuseExistingServer: false,
     env: {
       ...process.env,
-      BETTER_AUTH_URL: BASE_URL,
-      PORT: '3000',
+      DATABASE_URL: E2E_DATABASE_URL,
+      BETTER_AUTH_URL: E2E_BASE_URL,
+      PORT: String(E2E_PORT),
     },
   },
 });

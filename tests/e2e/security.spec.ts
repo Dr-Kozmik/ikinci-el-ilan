@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
+import { E2E_BASE_URL } from './helpers/env';
 import { listMailpitMessageIdsFor, waitForOtpCode } from './helpers/mailpit';
 
-const ORIGIN = 'http://127.0.0.1:3000';
+const ORIGIN = E2E_BASE_URL;
 
 test.describe('Security and auth policy checks', () => {
   test('rejects non-university email domains in UI and API', async ({ page, request }) => {

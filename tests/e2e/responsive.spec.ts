@@ -1,9 +1,11 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
+import { E2E_BASE_URL } from './helpers/env';
+import { isMinioAvailable } from './helpers/fixtures';
 
-const ORIGIN = 'http://127.0.0.1:3000';
+const ORIGIN = E2E_BASE_URL;
 const SCREENSHOT_ROOT = path.resolve(process.cwd(), 'docs/evidence/screenshots');
 
 const VIEWPORTS = [
@@ -22,6 +24,23 @@ async function waitForPageSettled(page: Page) {
     .first()
     .waitFor({ state: 'hidden', timeout: 8_000 })
     .catch(() => {});
+  // Eagerly trigger any below-the-fold lazy images so full-page screenshots capture loaded photos
+  await page.evaluate(async () => {
+    const imgs = Array.from(document.querySelectorAll('img'));
+    const pending = imgs.map((img) => {
+      if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+      img.loading = 'eager';
+      img.scrollIntoView({ behavior: 'instant', block: 'center' });
+      return new Promise<void>((resolve) => {
+        const done = () => resolve();
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+        setTimeout(done, 5_000);
+      });
+    });
+    await Promise.all(pending);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   // Small settle delay for layout & fonts
   await page.waitForTimeout(200);
 }
@@ -96,6 +115,23 @@ test.describe('Responsive visual capture and layout invariants', () => {
       });
       expect(draftRes.status()).toBe(200);
       const listing = (await draftRes.json()) as { id: string };
+
+      if (await isMinioAvailable()) {
+        const photoBytes = await readFile(
+          path.resolve(process.cwd(), 'public/assets/demo/termodinamik-2.webp'),
+        );
+        const imgRes = await sellerPage.request.post(`/api/listings/${listing.id}/images`, {
+          headers: { Origin: ORIGIN },
+          multipart: {
+            file: {
+              name: 'termodinamik-2.webp',
+              mimeType: 'image/webp',
+              buffer: photoBytes,
+            },
+          },
+        });
+        expect(imgRes.status()).toBe(200);
+      }
 
       const pubRes = await sellerPage.request.post(`/api/listings/${listing.id}/publish`, {
         headers: { Origin: ORIGIN },

@@ -1,9 +1,9 @@
 # E2E & Independent QA Report
 
 Date: 2026-12-05
-Branch: `feat/campus-marketplace`
-Base URL: `http://127.0.0.1:3000` (`BETTER_AUTH_URL=http://127.0.0.1:3000`)
-Database: Local dev PostgreSQL (`127.0.0.1:55432`) for E2E; isolated test PostgreSQL (`127.0.0.1:55433`) for integration tests
+Branch: `feat/demo-photos-e2e-db`
+Base URL: `http://127.0.0.1:3100` (`E2E_PORT=3100`, `BETTER_AUTH_URL=http://127.0.0.1:3100`, `reuseExistingServer: false`)
+Database: Dedicated `kampus_e2e` on local PostgreSQL (`127.0.0.1:55432`, migrated/truncated/seeded in `tests/e2e/global-setup.ts`) for E2E; isolated `kampus_test` (`127.0.0.1:55433`) for integration tests
 Mail: Local Mailpit (`127.0.0.1:11025` SMTP / `127.0.0.1:18025` HTTP API)
 Object Storage: Local MinIO (`127.0.0.1:19000`, private bucket `kampus-local` initialized via `docker compose up -d minio && docker compose run --rm --no-deps minio-init`)
 Browser: Playwright Chromium (`@playwright/test@1.65.2`, `chromium_headless_shell-1255`)
@@ -12,9 +12,10 @@ Browser: Playwright Chromium (`@playwright/test@1.65.2`, `chromium_headless_shel
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Playwright E2E | `set -a && . ./.env && set +a && pnpm test:e2e` | **8 passed, 0 failed, 0 skipped** (2.1m) |
-| Unit tests | `pnpm test` | **44 passed** (6 files, 510ms) |
-| Integration tests | `DATABASE_URL="$INTEGRATION_DATABASE_URL" pnpm db:migrate && pnpm test:integration` | **13 passed** (2 files, 2.96s) |
+| Playwright E2E | `set -a; . ./.env; set +a; pnpm test:e2e` | **8 passed, 0 failed, 0 skipped** (2.0m) |
+| Unit tests | `pnpm test` | **44 passed** (6 files, 402ms) |
+| Integration tests | `set -a; . ./.env; set +a; pnpm test:integration` | **13 passed** (2 files, 3.45s) |
+| Production build | `pnpm build` | **OK** (24 static/dynamic routes) |
 | TypeScript | `pnpm typecheck` | **0 errors** |
 | ESLint | `pnpm lint` | **0 errors, 0 warnings** (`--max-warnings=0`) |
 
@@ -23,16 +24,16 @@ Browser: Playwright Chromium (`@playwright/test@1.65.2`, `chromium_headless_shel
 ```text
 Running 8 tests using 1 worker
 
-  ✓  1 [desktop] › tests/e2e/demo.spec.ts:8:3 › Definition of Done end-to-end marketplace flow › A publishes Termodinamik II, B negotiates live, A reserves & sells, C is denied private resources (17.8s)
-  ✓  2 [desktop] › tests/e2e/realtime.spec.ts:46:3 › Realtime resilience and concurrency invariants › offline/online reconnect delivers retried and live messages exactly once; concurrent accept yields one 200 and one 409 conflict (6.3s)
-  ✓  3 [desktop] › tests/e2e/responsive.spec.ts:41:3 › Responsive visual capture and layout invariants › captures key screens across 360/390/768/1024/1440 with zero horizontal overflow and usable mobile keyboard chat (1.1m)
-  ✓  4 [desktop] › tests/e2e/security.spec.ts:8:3 › Security and auth policy checks › rejects non-university email domains in UI and API (387ms)
-  ✓  5 [desktop] › tests/e2e/security.spec.ts:25:3 › Security and auth policy checks › rejects wrong OTP code, accepts valid code once, and rejects reused code (1.7s)
-  ✓  6 [desktop] › tests/e2e/security.spec.ts:70:3 › Security and auth policy checks › enforces rate limit (429 and UI alert) on repeated OTP requests (514ms)
-  ✓  7 [desktop] › tests/e2e/security.spec.ts:100:3 › Security and auth policy checks › blocks POST APIs with wrong or missing Origin header (CSRF 403) (1.5s)
-  ✓  8 [mobile]  › tests/e2e/demo.spec.ts:8:3 › Definition of Done end-to-end marketplace flow › A publishes Termodinamik II, B negotiates live, A reserves & sells, C is denied private resources (17.0s)
+  ✓  1 [desktop] › tests/e2e/demo.spec.ts:8:3 › Definition of Done end-to-end marketplace flow › A publishes Termodinamik II, B negotiates live, A reserves & sells, C is denied private resources (18.5s)
+  ✓  2 [desktop] › tests/e2e/realtime.spec.ts:46:3 › Realtime resilience and concurrency invariants › offline/online reconnect delivers retried and live messages exactly once; concurrent accept yields one 200 and one 409 conflict (5.7s)
+  ✓  3 [desktop] › tests/e2e/responsive.spec.ts:41:3 › Responsive visual capture and layout invariants › captures key screens across 360/390/768/1024/1440 with zero horizontal overflow and usable mobile keyboard chat (1.0m)
+  ✓  4 [desktop] › tests/e2e/security.spec.ts:8:3 › Security and auth policy checks › rejects non-university email domains in UI and API (464ms)
+  ✓  5 [desktop] › tests/e2e/security.spec.ts:25:3 › Security and auth policy checks › rejects wrong OTP code, accepts valid code once, and rejects reused code (1.9s)
+  ✓  6 [desktop] › tests/e2e/security.spec.ts:70:3 › Security and auth policy checks › enforces rate limit (429 and UI alert) on repeated OTP requests (442ms)
+  ✓  7 [desktop] › tests/e2e/security.spec.ts:100:3 › Security and auth policy checks › blocks POST APIs with wrong or missing Origin header (CSRF 403) (1.3s)
+  ✓  8 [mobile]  › tests/e2e/demo.spec.ts:8:3 › Definition of Done end-to-end marketplace flow › A publishes Termodinamik II, B negotiates live, A reserves & sells, C is denied private resources (17.2s)
 
-  8 passed (2.1m)
+  8 passed (2.0m)
 ```
 
 ## Scenario Coverage
@@ -72,7 +73,7 @@ Running 8 tests using 1 worker
 - **Playwright Chromium binary version**: `@playwright/test@1.65.2` requires `chromium_headless_shell-1255` (the environment initially only cached revision `1248`); ran `pnpm exec playwright install chromium` to install revision `1255`.
 - **`next start` with `output: 'standalone'`**: Running `pnpm start` logs a Next.js advisory warning (`"next start" does not work with "output: standalone" configuration`) though it serves the local build cleanly for E2E. Consider switching `webServer` or a dedicated local preview script to `.next/standalone/server.js` (with `.next/static` copied) if you want zero startup warnings.
 - **`pg` DeprecationWarning in server logs**: `Calling client.query() when the client is already executing a query is deprecated` appears under concurrent Prisma queries (worth reviewing in a follow-up DB/adapter upgrade).
-- **Shared-IP OTP rate limit in local dev**: Without `AUTH_TRUSTED_IP_HEADER`, all local requests share the `'shared'` IP bucket (30 `send` requests / 10 min). One full `pnpm test:e2e` run consumes 15 sends, so back-to-back runs within 10 minutes fit twice cleanly (30 sends); running a third full suite inside the same 10-minute window will hit the intentional 429 guard.
+- **Shared-IP OTP rate limit in local dev**: Without `AUTH_TRUSTED_IP_HEADER`, all local requests share the `'shared'` IP bucket (30 `send` requests / 10 min). Because `tests/e2e/global-setup.ts` truncates `AuthRateBucket` in `kampus_e2e` before each run, back-to-back E2E runs start with a clean bucket without affecting `kampus`.
 
 ## Skipped Checks
 
