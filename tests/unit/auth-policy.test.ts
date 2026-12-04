@@ -94,6 +94,9 @@ describe('safeReturnPath', () => {
     expect(safeReturnPath('/kesfet?q=termo+2&sort=newest')).toBe('/kesfet?q=termo+2&sort=newest');
     expect(safeReturnPath('/ilan/clx123')).toBe('/ilan/clx123');
     expect(safeReturnPath('/ilan/yeni')).toBe('/ilan/yeni');
+    expect(safeReturnPath('/ilanlarim')).toBe('/ilanlarim');
+    expect(safeReturnPath('/ilanlarim?status=RESERVED')).toBe('/ilanlarim?status=RESERVED');
+    expect(safeReturnPath('/ilanlarim/taslaklar')).toBe('/ilanlarim/taslaklar');
     expect(safeReturnPath('/mesajlar/conv-1')).toBe('/mesajlar/conv-1');
     expect(safeReturnPath('/kaydedilenler')).toBe('/kaydedilenler');
     expect(safeReturnPath('/profil')).toBe('/profil');
@@ -122,6 +125,10 @@ describe('safeReturnPath', () => {
       '/kesfet%0d',
       '/profil/../giris',
       '/profil/%2e%2e/giris',
+      '/ilanlarim-evil',
+      '/ilanlarim/../giris',
+      '/ilanlarim/%2e%2e/giris',
+      '//evil.example/ilanlarim',
       '/kesfet/%2f..',
       '/kesfet/%5cevil',
     ];

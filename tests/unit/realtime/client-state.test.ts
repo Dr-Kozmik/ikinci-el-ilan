@@ -25,6 +25,7 @@ const CLIENT_OFFER_2 = '550e8400-e29b-41d4-a716-446655440011';
 function makeBaseChatState(): ChatTimelineState {
   return {
     conversationId: 'conv_1',
+    listingId: 'list_1',
     messages: [],
     offers: [],
     listingStatus: 'ACTIVE',
@@ -244,6 +245,51 @@ describe('realtime client state reducer & dedupe logic', () => {
     // Merge offers does not overwrite newer update with older snapshot
     const stable = mergeOffers(state.offers, [offer2]);
     expect(stable.find((o) => o.id === 'offer_2')?.status).toBe('ACCEPTED');
+
+    // Listing state updates propagate into chat state, and other listings are ignored
+    state = applyChatEvent(state, {
+      id: 'ev_10',
+      seq: '10',
+      type: 'listing.updated',
+      createdAt: '2026-12-04T10:05:00.000Z',
+      payload: {
+        listingId: 'other_listing',
+        status: 'SOLD',
+        acceptedOfferId: null,
+      },
+    });
+    expect(state.listingStatus).toBe('ACTIVE');
+    expect(state.acceptedOfferId).toBe('offer_2');
+
+    state = applyChatEvent(state, {
+      id: 'ev_11',
+      seq: '11',
+      type: 'listing.updated',
+      createdAt: '2026-12-04T10:06:00.000Z',
+      payload: {
+        listingId: 'list_1',
+        status: 'RESERVED',
+        acceptedOfferId: 'offer_2',
+      },
+    });
+    expect(state.listingStatus).toBe('RESERVED');
+    expect(state.acceptedOfferId).toBe('offer_2');
+
+    state = applyChatEvent(state, {
+      id: 'ev_12',
+      seq: '12',
+      type: 'listing.updated',
+      createdAt: '2026-12-04T10:07:00.000Z',
+      payload: {
+        listingId: 'list_1',
+        status: 'ACTIVE',
+        acceptedOfferId: null,
+        canceledOfferId: 'offer_2',
+      },
+    });
+    expect(state.listingStatus).toBe('ACTIVE');
+    expect(state.acceptedOfferId).toBeNull();
+    expect(state.offers.find((o) => o.id === 'offer_2')?.status).toBe('CANCELED');
   });
 
   it('reduces notification created, single read, and mark-all-read events accurately', () => {

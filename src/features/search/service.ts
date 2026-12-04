@@ -6,19 +6,24 @@ import type { ListingPageDTO } from '@/features/listings/contracts';
 import { listingCardSelect, toListingCard } from '@/features/listings/dto';
 import { decodeListingCursor, encodeListingCursor } from '@/features/listings/pagination';
 import { searchListingsSchema, type ListingSearchInput } from './contracts';
-import { compactSearch, courseSearchKey } from './normalize';
+import { compactSearch, courseSearchKey, expandSearchQuery } from './normalize';
 
-async function matchingCourseIds(tx: Prisma.TransactionClient, universityId: string, query: string, courseId?: string) {
-  const compact = compactSearch(query);
+async function matchingCourses(tx: Prisma.TransactionClient, universityId: string, query: string, courseId?: string) {
+  const terms = expandSearchQuery(query);
   const aliasKey = courseSearchKey(query);
   const courses = await tx.course.findMany({
     where: { id: courseId, universityId },
     select: { id: true, name: true, code: true, aliases: { select: { alias: true } } },
   });
   return courses.filter(({ name, code, aliases }) =>
-    [name, code, ...aliases.map(({ alias }) => alias)].some((value) =>
-      compactSearch(value).includes(compact) || courseSearchKey(value) === aliasKey),
-  ).map(({ id }) => id);
+    [name, code, ...aliases.map(({ alias }) => alias)].some((value) => {
+      const compactValue = compactSearch(value);
+      return (
+        terms.some((term) => compactValue.includes(term)) ||
+        (aliasKey.length > 0 && courseSearchKey(value) === aliasKey)
+      );
+    }),
+  );
 }
 
 export async function searchListings(actor: Actor, input: ListingSearchInput = {}): Promise<ListingPageDTO> {
@@ -37,14 +42,27 @@ export async function searchListings(actor: Actor, input: ListingSearchInput = {
     if (max !== undefined) where.push(Prisma.sql`l."priceKurus" <= ${max}`);
 
     if (query) {
-      const courseIds = await matchingCourseIds(tx, actor.universityId, filters.q ?? '', course);
-      const textMatches = Prisma.sql`strpos(regexp_replace(
+      const courses = await matchingCourses(tx, actor.universityId, filters.q ?? '', course);
+      const courseIds = courses.map(({ id }) => id);
+      const textTerms = new Set(expandSearchQuery(filters.q ?? ''));
+      for (const matched of courses) {
+        const compactName = compactSearch(matched.name);
+        if (compactName) textTerms.add(compactName);
+        for (const variant of expandSearchQuery(matched.name)) {
+          textTerms.add(variant);
+        }
+      }
+      const normalizedHaystack = Prisma.sql`regexp_replace(
         translate(normalize(l.title || ' ' || l.description, NFKD),
           'ABCDEFGHIJKLMNOPQRSTUVWXYZı', 'abcdefghijklmnopqrstuvwxyzi') COLLATE "C",
-        '[^a-z0-9]', '', 'g'), ${query}) > 0`;
-      where.push(courseIds.length
-        ? Prisma.sql`(${textMatches} OR l."courseId" IN (${Prisma.join(courseIds)}))`
-        : textMatches);
+        '[^a-z0-9]', '', 'g')`;
+      const clauses = [...textTerms].map(
+        (term) => Prisma.sql`strpos(${normalizedHaystack}, ${term}) > 0`,
+      );
+      if (courseIds.length > 0) {
+        clauses.push(Prisma.sql`l."courseId" IN (${Prisma.join(courseIds)})`);
+      }
+      where.push(Prisma.sql`(${Prisma.join(clauses, ' OR ')})`);
     }
 
     if (cursor) {

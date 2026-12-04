@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { compactSearch, courseSearchKey, normalizeSearch } from '@/features/search/normalize';
+import {
+  compactSearch,
+  courseSearchKey,
+  expandSearchQuery,
+  matchesSearchText,
+  normalizeSearch,
+} from '@/features/search/normalize';
 
 describe('normalizeSearch', () => {
   it('folds Turkish diacritics, dotless i, uppercase, and punctuation into spaces', () => {
@@ -50,5 +56,39 @@ describe('courseSearchKey', () => {
   it('does not rewrite termo when not followed purely by digits', () => {
     expect(courseSearchKey('termo')).toBe('termo');
     expect(courseSearchKey('termodinamik ders notu')).toBe('termodinamikdersnotu');
+  });
+
+  it('supports trailing roman numerals i, v, and x as well as compact termo2', () => {
+    expect(courseSearchKey('termo2')).toBe('termodinamik2');
+    expect(courseSearchKey('termo 1')).toBe('termodinamik1');
+    expect(courseSearchKey('Termodinamik I')).toBe('termodinamik1');
+    expect(courseSearchKey('Fizik I')).toBe('fizik1');
+    expect(courseSearchKey('Tarih V')).toBe('tarih5');
+  });
+});
+
+describe('expandSearchQuery and matchesSearchText', () => {
+  it('expands "termo 2" to match listings titled "Termodinamik II" even without a course link', () => {
+    const terms = expandSearchQuery('termo 2');
+    expect(terms).toContain('termo2');
+    expect(terms).toContain('termoii');
+    expect(terms).toContain('termodinamik2');
+    expect(terms).toContain('termodinamikii');
+
+    expect(matchesSearchText('Termodinamik II', 'termo 2')).toBe(true);
+    expect(matchesSearchText('Termodinamik II — Çengel 8. Baskı', 'termo 2')).toBe(true);
+    expect(matchesSearchText('TERMODİNAMİK II Ders Kitabı', 'TERMO 2')).toBe(true);
+    expect(matchesSearchText('Termodinamik II', 'termo2')).toBe(true);
+    expect(matchesSearchText('Termodinamik 2', 'termo ii')).toBe(true);
+    expect(matchesSearchText('Termodinamik I', 'termo 2')).toBe(false);
+    expect(matchesSearchText('Lineer Cebir', 'termo 2')).toBe(false);
+  });
+
+  it('expands Roman numerals and course abbreviations bidirectionally', () => {
+    expect(matchesSearchText('Fizik 2 Ders Notu', 'Fizik II')).toBe(true);
+    expect(matchesSearchText('Fizik II Ders Kitabı', 'fiz 2')).toBe(true);
+    expect(matchesSearchText('Matematik III', 'mat 3')).toBe(true);
+    expect(matchesSearchText('Termodinamik II — Çengel', 'termo 2 cengel')).toBe(true);
+    expect(expandSearchQuery('   ')).toEqual([]);
   });
 });

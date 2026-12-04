@@ -15,6 +15,7 @@ export type ClientMessage = MessageDTO & {
 
 export type ChatTimelineState = {
   conversationId: string;
+  listingId?: string;
   messages: ClientMessage[];
   offers: ConversationOfferDTO[];
   listingStatus: ListingStatus;
@@ -260,6 +261,26 @@ export function applyChatEvent(
           event.payload.acceptedOfferId !== undefined
             ? event.payload.acceptedOfferId
             : state.acceptedOfferId,
+      };
+    }
+
+    case 'listing.updated': {
+      if (!state.listingId || event.payload.listingId !== state.listingId) {
+        return { ...state, lastEventSeq: nextSeq };
+      }
+      const canceledOfferId = event.payload.canceledOfferId;
+      return {
+        ...state,
+        lastEventSeq: nextSeq,
+        listingStatus: event.payload.status,
+        acceptedOfferId: event.payload.acceptedOfferId,
+        offers: canceledOfferId
+          ? state.offers.map((offer) =>
+              offer.id === canceledOfferId && offer.status === 'ACCEPTED'
+                ? { ...offer, status: 'CANCELED' }
+                : offer,
+            )
+          : state.offers,
       };
     }
 

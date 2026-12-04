@@ -28,7 +28,7 @@ export function authOperation(method: string, url: URL) {
 }
 
 export function safeReturnPath(value: unknown): string {
-  if (typeof value !== 'string' || !/^\/(?:kesfet|ilan|mesajlar|kaydedilenler|profil|bildirimler|ayarlar|yonetim)(?:\/|\?|$)/.test(value)
+  if (typeof value !== 'string' || !/^\/(?:kesfet|ilan|ilanlarim|mesajlar|kaydedilenler|profil|bildirimler|ayarlar|yonetim)(?:\/|\?|$)/.test(value)
     || /[\\\x00-\x20\x7f#]/.test(value) || /%(?:2e|2f|5c|0[ad])/i.test(value)) return '/kesfet';
   const url = new URL(value, 'https://campus.invalid');
   return url.origin === 'https://campus.invalid' && !value.split('?')[0].split('/').includes('..')

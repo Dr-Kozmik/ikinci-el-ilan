@@ -2,11 +2,21 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check, LogOut, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Ban, Check, LogOut, ShieldCheck } from 'lucide-react';
 import { Button, ButtonLink, Card, Input, PageContainer } from '@/components/ui';
 import { profileInput } from '@/features/profiles/contracts';
 import { ClientError, request } from './api';
+import { useResource } from './resource';
 import type { DepartmentOption, ProfileDTO } from './profile';
+
+type BlockedUserDTO = {
+  id: string;
+  displayName: string;
+};
+
+type BlockListResponse = {
+  items: BlockedUserDTO[];
+};
 
 export function SettingsWorkspace({
   initialProfile,
@@ -23,6 +33,43 @@ export function SettingsWorkspace({
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const {
+    data: blocksData,
+    error: blocksError,
+    loading: blocksLoading,
+    refresh: refreshBlocks,
+    setData: setBlocksData,
+  } = useResource<BlockListResponse>('/api/blocks');
+  const [unblockingId, setUnblockingId] = useState<string | null>(null);
+  const [blockError, setBlockError] = useState('');
+  const [blockNotice, setBlockNotice] = useState('');
+
+  async function handleUnblock(user: BlockedUserDTO) {
+    setUnblockingId(user.id);
+    setBlockError('');
+    setBlockNotice('');
+    try {
+      await request<{ blocked: boolean }>(`/api/blocks/${encodeURIComponent(user.id)}`, {
+        method: 'DELETE',
+      });
+      setBlocksData((prev) =>
+        prev ? { items: prev.items.filter((item) => item.id !== user.id) } : prev,
+      );
+      setBlockNotice(`${user.displayName} için engel kaldırıldı.`);
+    } catch (failure) {
+      if (failure instanceof ClientError && failure.status === 401) {
+        router.replace('/giris?next=' + encodeURIComponent('/ayarlar'));
+        return;
+      }
+      setBlockError(
+        failure instanceof ClientError
+          ? failure.message
+          : 'Engel kaldırılamadı. Tekrar dene.',
+      );
+    } finally {
+      setUnblockingId(null);
+    }
+  }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,6 +203,68 @@ export function SettingsWorkspace({
               </Button>
             </div>
           </form>
+        </Card>
+
+        <Card className="grid gap-4">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
+              <Ban size={18} aria-hidden="true" className="text-[var(--forest)]" />
+              Engellenen kullanıcılar
+            </h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              Engellediğin kişilerle yeni mesajlaşma ve teklif akışı durur; mevcut sohbet geçmişi korunur.
+            </p>
+          </div>
+
+          {blockError && (
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              {blockError}
+            </p>
+          )}
+          {blockNotice && (
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+            >
+              <Check size={18} aria-hidden="true" />
+              {blockNotice}
+            </p>
+          )}
+
+          {blocksError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <span>{blocksError.message}</span>
+              <Button variant="secondary" size="sm" onClick={() => void refreshBlocks()}>
+                Tekrar dene
+              </Button>
+            </div>
+          ) : blocksLoading ? (
+            <p role="status" className="text-sm text-[var(--muted)]">
+              Engellenen kullanıcılar yükleniyor…
+            </p>
+          ) : blocksData && blocksData.items.length > 0 ? (
+            <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
+              {blocksData.items.map((blockedUser) => (
+                <li
+                  key={blockedUser.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <span className="font-semibold text-[var(--ink)]">{blockedUser.displayName}</span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={unblockingId === blockedUser.id}
+                    aria-label={`${blockedUser.displayName} engelini kaldır`}
+                    onClick={() => void handleUnblock(blockedUser)}
+                  >
+                    {unblockingId === blockedUser.id ? 'Kaldırılıyor…' : 'Engeli kaldır'}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--muted)]">Henüz engellediğin bir kullanıcı yok.</p>
+          )}
         </Card>
 
         <Card tone="surface" className="grid gap-3">

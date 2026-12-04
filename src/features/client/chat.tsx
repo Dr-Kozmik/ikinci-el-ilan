@@ -170,6 +170,7 @@ export function ConversationList() {
         event.type === 'message.created' ||
         event.type === 'offer.created' ||
         event.type === 'offer.updated' ||
+        event.type === 'listing.updated' ||
         event.type === 'conversation.read'
       ) {
         void loadConversations();
@@ -327,6 +328,7 @@ export function Chat({ id }: { id: string }) {
         if (!prev || prev.conversationId !== data.id) {
           return {
             conversationId: data.id,
+            listingId: data.listing.id,
             messages: canonicalMessages,
             offers: data.offers,
             listingStatus: data.listing.status,
@@ -337,6 +339,7 @@ export function Chat({ id }: { id: string }) {
         const unsentLocal = prev.messages.filter((m) => m.deliveryStatus !== 'sent');
         return {
           conversationId: data.id,
+          listingId: data.listing.id,
           messages: mergeMessages(prev.messages, [...canonicalMessages, ...unsentLocal]),
           offers: mergeOffers(prev.offers, data.offers),
           listingStatus: data.listing.status,
@@ -390,10 +393,25 @@ export function Chat({ id }: { id: string }) {
   const handleEvent = useCallback(
     (event: AnyUserEventDTO) => {
       setTimelineState((prev) => (prev ? applyChatEvent(prev, event) : prev));
+      if (event.type === 'listing.updated') {
+        setDetail((prev) =>
+          prev && prev.listing.id === event.payload.listingId
+            ? {
+                ...prev,
+                listing: {
+                  ...prev.listing,
+                  status: event.payload.status,
+                  acceptedOfferId: event.payload.acceptedOfferId,
+                },
+              }
+            : prev,
+        );
+      }
       if (
         event.type === 'message.created' ||
         event.type === 'offer.created' ||
         event.type === 'offer.updated' ||
+        event.type === 'listing.updated' ||
         event.type === 'conversation.read'
       ) {
         void loadSidebar();

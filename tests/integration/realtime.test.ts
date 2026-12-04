@@ -32,6 +32,9 @@ const {
   markNotificationRead,
 } = await import('@/features/notifications/service');
 const { listUserEvents } = await import('@/features/events/service');
+const { changeListingState } = await import('@/features/listings/service');
+const { listBlocks, setBlock } = await import('@/features/moderation/service');
+const { searchListings } = await import('@/features/search/service');
 
 const run = randomUUID();
 let universityId: string;
@@ -428,5 +431,166 @@ describe('realtime messaging, offers, notifications, and events integration', ()
         where: { blockerId: seller.userId, blockedId: buyerA.userId },
       });
     }
+  });
+
+  it('emits listing.updated events to seller and conversation members and notifies accepted buyer on RESERVE/SOLD', async () => {
+    const listing = await createActiveListing(seller.userId, 'Akışkanlar Mekaniği');
+    const [convA, convB] = await Promise.all([
+      createOrGetConversation(buyerA, listing.id),
+      createOrGetConversation(buyerB, listing.id),
+    ]);
+
+    const offerA = await createOffer(buyerA, convA.id, {
+      amountKurus: 42000,
+      clientOfferId: randomUUID(),
+    });
+    await acceptOffer(seller, offerA.id);
+
+    const [sellerBefore, buyerABefore, buyerBBefore, outsiderBefore] = await Promise.all([
+      listUserEvents(seller, { after: '0' }),
+      listUserEvents(buyerA, { after: '0' }),
+      listUserEvents(buyerB, { after: '0' }),
+      listUserEvents(outsider, { after: '0' }),
+    ]);
+
+    // RESERVE -> seller, buyerA, buyerB receive listing.updated; buyerA gets notification
+    await changeListingState(seller, listing.id, { action: 'RESERVE' });
+
+    const [sellerAfterReserve, buyerAAfterReserve, buyerBAfterReserve, outsiderAfterReserve] =
+      await Promise.all([
+        listUserEvents(seller, { after: sellerBefore.lastSeq }),
+        listUserEvents(buyerA, { after: buyerABefore.lastSeq }),
+        listUserEvents(buyerB, { after: buyerBBefore.lastSeq }),
+        listUserEvents(outsider, { after: outsiderBefore.lastSeq }),
+      ]);
+
+    expect(
+      sellerAfterReserve.items.some(
+        (e) =>
+          e.type === 'listing.updated' &&
+          e.payload.listingId === listing.id &&
+          e.payload.status === 'RESERVED',
+      ),
+    ).toBe(true);
+    expect(
+      buyerAAfterReserve.items.some(
+        (e) =>
+          e.type === 'listing.updated' &&
+          e.payload.listingId === listing.id &&
+          e.payload.status === 'RESERVED',
+      ),
+    ).toBe(true);
+    expect(
+      buyerAAfterReserve.items.some(
+        (e) =>
+          e.type === 'notification.created' &&
+          e.payload.notification.href === `/mesajlar/${convA.id}`,
+      ),
+    ).toBe(true);
+    expect(
+      buyerBAfterReserve.items.some(
+        (e) =>
+          e.type === 'listing.updated' &&
+          e.payload.listingId === listing.id &&
+          e.payload.status === 'RESERVED',
+      ),
+    ).toBe(true);
+    expect(
+      buyerBAfterReserve.items.some((e) => e.type === 'notification.created'),
+    ).toBe(false);
+    expect(outsiderAfterReserve.items).toHaveLength(0);
+
+    // SOLD -> seller and conversation members receive listing.updated; buyerA gets SOLD notification
+    await changeListingState(seller, listing.id, { action: 'SOLD' });
+    const [buyerAAfterSold, buyerBAfterSold] = await Promise.all([
+      listUserEvents(buyerA, { after: buyerAAfterReserve.lastSeq }),
+      listUserEvents(buyerB, { after: buyerBAfterReserve.lastSeq }),
+    ]);
+    expect(
+      buyerAAfterSold.items.some(
+        (e) =>
+          e.type === 'listing.updated' &&
+          e.payload.listingId === listing.id &&
+          e.payload.status === 'SOLD',
+      ),
+    ).toBe(true);
+    expect(
+      buyerAAfterSold.items.some(
+        (e) =>
+          e.type === 'notification.created' &&
+          e.payload.notification.href === `/mesajlar/${convA.id}`,
+      ),
+    ).toBe(true);
+    expect(
+      buyerBAfterSold.items.some(
+        (e) =>
+          e.type === 'listing.updated' &&
+          e.payload.listingId === listing.id &&
+          e.payload.status === 'SOLD',
+      ),
+    ).toBe(true);
+
+    // REOPEN & ARCHIVE on a second listing emit listing.updated
+    const listing2 = await createActiveListing(seller.userId, 'Mukavemet I');
+    const conv2 = await createOrGetConversation(buyerA, listing2.id);
+    const offer2 = await createOffer(buyerA, conv2.id, {
+      amountKurus: 30000,
+      clientOfferId: randomUUID(),
+    });
+    await acceptOffer(seller, offer2.id);
+    await changeListingState(seller, listing2.id, { action: 'RESERVE' });
+    const beforeReopen = await listUserEvents(buyerA, { after: '0' });
+
+    await changeListingState(seller, listing2.id, { action: 'REOPEN' });
+    const afterReopen = await listUserEvents(buyerA, { after: beforeReopen.lastSeq });
+    expect(
+      afterReopen.items.some(
+        (e) =>
+          e.type === 'listing.updated' &&
+          e.payload.listingId === listing2.id &&
+          e.payload.status === 'ACTIVE' &&
+          e.payload.acceptedOfferId === null &&
+          e.payload.canceledOfferId === offer2.id,
+      ),
+    ).toBe(true);
+
+    await changeListingState(seller, listing2.id, { action: 'ARCHIVE' });
+    const afterArchive = await listUserEvents(buyerA, { after: afterReopen.lastSeq });
+    expect(
+      afterArchive.items.some(
+        (e) =>
+          e.type === 'listing.updated' &&
+          e.payload.listingId === listing2.id &&
+          e.payload.status === 'ARCHIVED',
+      ),
+    ).toBe(true);
+    expect(convB.id).toBeTruthy();
+  });
+
+  it('lists and removes blocked users without exposing emails', async () => {
+    await setBlock(seller, buyerB.userId, true);
+    try {
+      const blocks = await listBlocks(seller);
+      expect(blocks.items).toEqual([{ id: buyerB.userId, displayName: buyerB.displayName }]);
+      expect(JSON.stringify(blocks)).not.toContain('@example.invalid');
+
+      await setBlock(seller, buyerB.userId, false);
+      const afterUnblock = await listBlocks(seller);
+      expect(afterUnblock.items).toEqual([]);
+    } finally {
+      await db.block.deleteMany({
+        where: { blockerId: seller.userId, blockedId: buyerB.userId },
+      });
+    }
+  });
+
+  it('finds a listing titled "Termodinamik II" when searching "termo 2" without a course link', async () => {
+    const termoListing = await createActiveListing(seller.userId, 'Termodinamik II');
+    const otherListing = await createActiveListing(seller.userId, 'Termodinamik I');
+
+    const result = await searchListings(buyerA, { q: 'termo 2' });
+    const ids = result.items.map((item) => item.id);
+    expect(ids).toContain(termoListing.id);
+    expect(ids).not.toContain(otherListing.id);
   });
 });

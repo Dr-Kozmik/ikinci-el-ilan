@@ -6,6 +6,7 @@ export const USER_EVENT_TYPES = [
   'conversation.read',
   'offer.created',
   'offer.updated',
+  'listing.updated',
   'notification.created',
   'notification.read',
 ] as const;
@@ -88,6 +89,13 @@ export type OfferUpdatedPayload = {
   acceptedOfferId?: string | null;
 };
 
+export type ListingUpdatedPayload = {
+  listingId: string;
+  status: ListingStatus;
+  acceptedOfferId: string | null;
+  canceledOfferId?: string | null;
+};
+
 export type NotificationCreatedPayload = {
   notification: EventNotificationPayloadDTO;
 };
@@ -103,6 +111,7 @@ export type UserEventPayloadMap = {
   'conversation.read': ConversationReadPayload;
   'offer.created': OfferCreatedPayload;
   'offer.updated': OfferUpdatedPayload;
+  'listing.updated': ListingUpdatedPayload;
   'notification.created': NotificationCreatedPayload;
   'notification.read': NotificationReadPayload;
 };
