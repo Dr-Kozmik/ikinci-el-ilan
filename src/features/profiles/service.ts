@@ -1,0 +1,46 @@
+import 'server-only';
+import { requireVerifiedIdentity } from '@/lib/auth';
+import { db } from '@/lib/db';
+import { AppError } from '@/lib/errors';
+import { requireActor } from '@/lib/permissions';
+import { profileInput, profilePatch } from './contracts';
+
+const projection = { displayName: true, departmentId: true, department: { select: { name: true } },
+  university: { select: { name: true } } } as const;
+
+export async function getProfile(headers?: Headers) {
+  const { userId, universityId } = await requireVerifiedIdentity(headers);
+  return db.profile.findFirst({ where: { userId, universityId, emailVerifiedAt: { not: null } }, select: projection });
+}
+
+export async function getDepartments(headers?: Headers) {
+  const { universityId } = await requireVerifiedIdentity(headers);
+  return db.department.findMany({ where: { universityId }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+}
+
+async function validateDepartment(universityId: string, departmentId?: string | null) {
+  if (!departmentId) return;
+  const department = await db.department.findFirst({ where: { id: departmentId, universityId }, select: { id: true } });
+  if (!department) throw new AppError('INVALID_DEPARTMENT', 'Kampüsünden bir bölüm seç.', 400);
+}
+
+export async function createProfile(input: unknown, headers?: Headers) {
+  const { userId, universityId } = await requireVerifiedIdentity(headers);
+  const data = profileInput.parse(input);
+  await validateDepartment(universityId, data.departmentId);
+  try {
+    return await db.profile.create({ data: { ...data, userId, universityId, emailVerifiedAt: new Date() }, select: projection });
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+      throw new AppError('PROFILE_EXISTS', 'Profilin zaten var.', 409);
+    }
+    throw error;
+  }
+}
+
+export async function updateProfile(input: unknown, headers?: Headers) {
+  const { userId, universityId } = await requireActor(headers);
+  const data = profilePatch.parse(input);
+  await validateDepartment(universityId, data.departmentId);
+  return db.profile.update({ where: { userId, universityId, emailVerifiedAt: { not: null } }, data, select: projection });
+}

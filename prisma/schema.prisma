@@ -1,0 +1,435 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  MODERATOR
+}
+
+enum ListingCategory {
+  BOOK
+}
+
+enum ListingCondition {
+  LIKE_NEW
+  GOOD
+  FAIR
+}
+
+enum PriceMode {
+  FIXED
+  NEGOTIABLE
+  FREE
+}
+
+enum ListingStatus {
+  DRAFT
+  ACTIVE
+  RESERVED
+  SOLD
+  ARCHIVED
+  HIDDEN
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  SUPERSEDED
+  CANCELED
+}
+
+enum NotificationType {
+  MESSAGE
+  OFFER
+  SYSTEM
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  HIDE_LISTING
+  BAN_USER
+  DISMISS_REPORT
+  RESOLVE_REPORT
+  VIEW_CONVERSATION
+}
+
+model User {
+  id                String               @id @default(cuid())
+  email             String               @unique
+  name              String
+  emailVerified     Boolean              @default(false)
+  image             String?
+  role              UserRole             @default(USER)
+  banned            Boolean              @default(false)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  accounts          Account[]
+  sessions          Session[]
+  profile           Profile?
+  listings          Listing[]
+  favorites         Favorite[]
+  conversations     Conversation[]
+  memberships       ConversationMember[]
+  messages          Message[]
+  offersMade        Offer[]              @relation("Proposer")
+  offersReceived    Offer[]              @relation("Recipient")
+  notifications     Notification[]
+  events            UserEvent[]
+  eventCounter      UserEventCounter?
+  blocks            Block[]              @relation("Blocker")
+  blockedBy         Block[]              @relation("Blocked")
+  reports           Report[]
+  moderationActions ModerationAction[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@index([expiresAt])
+}
+
+model University {
+  id          String             @id @default(cuid())
+  slug        String             @unique
+  name        String
+  domains     UniversityDomain[]
+  departments Department[]
+  courses     Course[]
+  profiles    Profile[]
+  listings    Listing[]
+  reports     Report[]
+}
+
+model UniversityDomain {
+  id           String     @id @default(cuid())
+  universityId String
+  domain       String     @unique
+  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+
+  @@index([universityId])
+}
+
+model Department {
+  id           String     @id @default(cuid())
+  universityId String
+  code         String
+  name         String
+  university   University @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  profiles     Profile[]
+  courses      Course[]
+
+  @@unique([universityId, code])
+  @@unique([id, universityId])
+}
+
+model Profile {
+  id              String      @id @default(cuid())
+  userId          String      @unique
+  universityId    String
+  departmentId    String?
+  displayName     String
+  emailVerifiedAt DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  university      University  @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  department      Department? @relation(fields: [departmentId, universityId], references: [id, universityId], onDelete: Restrict)
+
+  @@index([universityId, departmentId])
+}
+
+model Course {
+  id           String        @id @default(cuid())
+  universityId String
+  departmentId String?
+  code         String
+  name         String
+  university   University    @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  department   Department?   @relation(fields: [departmentId, universityId], references: [id, universityId], onDelete: Restrict)
+  aliases      CourseAlias[]
+  listings     Listing[]
+
+  @@unique([universityId, code])
+  @@unique([id, universityId])
+}
+
+model CourseAlias {
+  id       String @id @default(cuid())
+  courseId String
+  alias    String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, alias])
+  @@index([alias])
+}
+
+model Listing {
+  id              String           @id @default(cuid())
+  universityId    String
+  sellerId        String
+  courseId        String?
+  category        ListingCategory  @default(BOOK)
+  title           String
+  description     String
+  condition       ListingCondition
+  priceMode       PriceMode
+  priceKurus      Int
+  status          ListingStatus    @default(DRAFT)
+  acceptedOfferId String?          @unique
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  university      University       @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  seller          User             @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  course          Course?          @relation(fields: [courseId, universityId], references: [id, universityId], onDelete: Restrict)
+  acceptedOffer   Offer?           @relation("Agreement", fields: [acceptedOfferId, id], references: [id, listingId], onDelete: Restrict, onUpdate: NoAction)
+  images          ListingImage[]
+  favorites       Favorite[]
+  conversations   Conversation[]
+  offers          Offer[]          @relation("ListingOffers")
+  reports         Report[]
+
+  @@unique([acceptedOfferId, id])
+  @@index([universityId, status, createdAt, id])
+  @@index([sellerId, status, createdAt, id])
+  @@index([courseId, status])
+}
+
+model ListingImage {
+  id         String   @id @default(cuid())
+  listingId  String
+  storageKey String   @unique
+  order      Int
+  mimeType   String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+  listing    Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, order])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  listingId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@index([userId, createdAt, id])
+  @@index([listingId])
+}
+
+model Conversation {
+  id        String               @id @default(cuid())
+  listingId String
+  buyerId   String
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  listing   Listing              @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  buyer     User                 @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  members   ConversationMember[]
+  messages  Message[]
+  offers    Offer[]
+  reports   Report[]
+
+  @@unique([listingId, buyerId])
+  @@unique([id, listingId])
+  @@index([buyerId, updatedAt, id])
+}
+
+model ConversationMember {
+  id                String       @id @default(cuid())
+  conversationId    String
+  userId            String
+  lastReadMessageId String?
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadMessage   Message?     @relation(fields: [lastReadMessageId, conversationId], references: [id, conversationId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([conversationId, userId])
+  @@index([userId, conversationId])
+}
+
+model Message {
+  id              String               @id @default(cuid())
+  conversationId  String
+  senderId        String
+  clientMessageId String
+  body            String
+  createdAt       DateTime             @default(now())
+  conversation    Conversation         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender          User                 @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  readBy          ConversationMember[]
+
+  @@unique([conversationId, senderId, clientMessageId])
+  @@unique([id, conversationId])
+  @@index([conversationId, createdAt, id])
+}
+
+model Offer {
+  id              String       @id @default(cuid())
+  listingId       String
+  conversationId  String
+  proposerId      String
+  recipientId     String
+  amountKurus     Int
+  clientOfferId   String
+  previousOfferId String?
+  status          OfferStatus  @default(PENDING)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  listing         Listing      @relation("ListingOffers", fields: [listingId], references: [id], onDelete: Restrict)
+  conversation    Conversation @relation(fields: [conversationId, listingId], references: [id, listingId], onDelete: Restrict)
+  proposer        User         @relation("Proposer", fields: [proposerId], references: [id], onDelete: Restrict)
+  recipient       User         @relation("Recipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  previousOffer   Offer?       @relation("Counteroffer", fields: [previousOfferId, conversationId], references: [id, conversationId], onDelete: Restrict, onUpdate: NoAction)
+  counteroffers   Offer[]      @relation("Counteroffer")
+  acceptedFor     Listing?     @relation("Agreement")
+
+  @@unique([conversationId, proposerId, clientOfferId])
+  @@unique([id, listingId])
+  @@unique([id, conversationId])
+  @@index([listingId, status])
+  @@index([conversationId, createdAt, id])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  href      String
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt, id])
+  @@index([userId, readAt])
+}
+
+model UserEventCounter {
+  userId  String @id
+  lastSeq BigInt @default(0)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  seq       BigInt
+  type      String
+  payload   Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, seq])
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId, blockerId])
+}
+
+model Report {
+  id             String             @id @default(cuid())
+  universityId   String
+  reporterId     String
+  listingId      String?
+  conversationId String?
+  reason         String
+  status         ReportStatus       @default(OPEN)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  university     University         @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  reporter       User               @relation(fields: [reporterId], references: [id], onDelete: Restrict)
+  listing        Listing?           @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  conversation   Conversation?      @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  actions        ModerationAction[]
+
+  @@index([universityId, status, createdAt, id])
+  @@index([reporterId, createdAt])
+}
+
+model ModerationAction {
+  id          String               @id @default(cuid())
+  moderatorId String
+  reportId    String
+  action      ModerationActionType
+  reason      String
+  createdAt   DateTime             @default(now())
+  moderator   User                 @relation(fields: [moderatorId], references: [id], onDelete: Restrict)
+  report      Report               @relation(fields: [reportId], references: [id], onDelete: Restrict)
+
+  @@index([reportId, createdAt, id])
+  @@index([moderatorId, createdAt])
+}
+
+model AuthRateBucket {
+  key       String   @id
+  startedAt DateTime
+  count     Int
+  @@index([startedAt])
+}

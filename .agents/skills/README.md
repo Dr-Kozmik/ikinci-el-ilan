@@ -9,3 +9,5 @@ Project skills in this directory are authored for kampüs. External upstream sou
 | https://github.com/supabase/agent-skills/tree/main/skills/supabase-postgres-best-practices | PostgreSQL indexes, concurrency and security |
 | https://github.com/prisma/skills | Prisma CLI/client for chosen version |
 Use npx skills --help and list upstream skill names before installing; review and pin the CLI and upstream revision. Prefer local SKILL.md for domain invariants. No scripts executed during this documentation bootstrap.
+
+See [the research report](../../docs/RESEARCH.md) for reviewed upstream revisions, licenses, and installation status. Upstream installation is pending.
