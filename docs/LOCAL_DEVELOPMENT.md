@@ -21,7 +21,7 @@ Open [http://localhost:3000](http://localhost:3000). Use the same hostname for b
 | Service | Loopback address | Data |
 | --- | --- | --- |
 | App | `localhost:3000` | Host via `pnpm dev` or optional Compose profile |
-| PostgreSQL | `127.0.0.1:55432` | `kampus`, persisted in `postgres-data` |
+| PostgreSQL | `127.0.0.1:55432` | `kampus` (dev) and `kampus_e2e` (isolated E2E), persisted in `postgres-data` |
 | Integration PostgreSQL | `127.0.0.1:55433` | `kampus_test`, separate cluster with temporary data |
 | Mailpit SMTP | `127.0.0.1:11025` | Local mail capture |
 | Mailpit UI | `127.0.0.1:18025` | Messages persisted in `mailpit-data` |
@@ -44,6 +44,41 @@ INTEGRATION_DATABASE_URL="$INTEGRATION_DATABASE_URL" pnpm test:integration
 ```
 
 Use the separate test URL for tests that mutate data. The development database keeps local fixtures across container restarts.
+
+## E2E tests (isolated `kampus_e2e` database)
+
+Playwright runs against its own Next.js server on `http://127.0.0.1:3100` (configurable via `E2E_PORT`, `reuseExistingServer: false`) backed by the dedicated `kampus_e2e` database (`E2E_DATABASE_URL`), so E2E runs never collide with a dev server on port 3000 or pollute `kampus`.
+
+Create the `kampus_e2e` database once on the local PostgreSQL container if it does not exist yet:
+
+```bash
+docker compose exec -T postgres psql -U kampus -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'kampus_e2e'" | grep -q 1 \
+  || docker compose exec -T postgres psql -U kampus -d postgres -c "CREATE DATABASE kampus_e2e OWNER kampus;"
+```
+
+Set `E2E_DATABASE_URL` in `.env` (see `.env.example`), load `.env`, and run the suite:
+
+```bash
+set -a; . ./.env; set +a
+pnpm test:e2e
+```
+
+Playwright's `tests/e2e/global-setup.ts` verifies that `E2E_DATABASE_URL` targets a local `*_e2e` database, runs `prisma migrate deploy`, truncates application tables in `kampus_e2e` only, and runs `pnpm db:seed` (uploading synthetic demo textbook photos from `public/assets/demo/` to MinIO idempotently).
+
+### Cleaning leftover E2E rows from the dev database (`kampus`)
+
+If earlier E2E runs wrote synthetic `qa-*@ogr.akdeniz.edu.tr` accounts and listings into `kampus`, inspect them first with the dry-run cleanup script (dry-run is the default and modifies nothing):
+
+```bash
+set -a; . ./.env; set +a
+pnpm exec tsx scripts/cleanup-dev-e2e-fixtures.ts --dry-run
+```
+
+Only after reviewing the matched counts, pass `--apply` to delete those E2E-only rows from the local dev database:
+
+```bash
+pnpm exec tsx scripts/cleanup-dev-e2e-fixtures.ts --apply
+```
 
 ## Containerized web
 

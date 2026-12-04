@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
+import { E2E_BASE_URL } from './helpers/env';
 
-const ORIGIN = 'http://127.0.0.1:3000';
+const ORIGIN = E2E_BASE_URL;
 
 async function createPublishedListingViaApi(
   req: APIRequestContext,
