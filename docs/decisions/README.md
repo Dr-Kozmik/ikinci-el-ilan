@@ -8,3 +8,4 @@ Status: baseline proposed unless user decision explicitly identified. Record dat
 - ADR-006 proposed: private S3 storage adapter, local synthetic demo.
 - ADR-007 proposed: pnpm, strict TS, Vitest, Playwright and CI; version compatibility gate.
 - ADR-008 proposed: single campus/book MVP, multi-campus schema; additional categories gated.
+- [ADR-009 implementation baseline](009-implementation-baseline.md): exact package pins, local-only operation, migration authority and transactional invariants.

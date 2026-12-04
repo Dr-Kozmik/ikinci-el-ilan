@@ -1,8 +1,20 @@
 # Project state — 2026-12-04
-Documentation foundation only. No app code, dependencies, migrations, tests, production deployment or actual email delivery verified.
-## Next milestone
-Scaffold repo, pin compatible runtime/package versions, implement design shell and route inventory, schema/auth/local fixtures. Then listing/search, chat/offers/events, moderation, release readiness.
-## Gates
-G0 repo and design screenshots; G1 correct domain OTP, invalid/expired/reused OTP and direct auth endpoints; G2 owner-only listing + Turkish alias search; G3 two-browser live messages/counteroffers, dedupe/reconnect, third-account denial; G4 concurrent accept, block, reserve/cancel/sold/moderation; G5 lint/typecheck/tests/build, Compose smoke, backup restore, real pilot email separately.
-## Open
-Brand/domain, actual department/course seeds, real SMTP credentials and deliverability, production storage, privacy/legal review, image assets/licensing. Exact framework versions not selected. Update this file with actual checks per milestone.
+
+## Completed
+- Read all initial contracts and seven local skills. Inspected clean main at 2613e21 and created feat/campus-marketplace.
+- Verified local Node 24.22.0, initial global pnpm 12.11.2, Docker daemon 29.9.0. Project pins pnpm 10.32.1.
+- Established nonoverlapping agent ownership and database/API/UI contracts. See ADR-009.
+
+## In progress
+- Package bootstrap and upstream skill/version provenance review.
+- Prisma models/migration/seed, Better Auth OTP, shared responsive UI, local Compose infrastructure, marketplace services.
+
+## Pending
+- Realtime agent starts when an agent slot becomes available; lead handles routes and integration.
+- Auth positive/negative gates, local DB migration, actual demo, concurrency tests, independent QA, responsive screenshots, backup/restore, commit and PR.
+
+## Validation
+No application lint, typecheck, test, build, integration or browser check has passed yet. Docker daemon responds; services not yet verified. No production deployment, real email or paid service used.
+
+## Pilot blockers (outside local scope)
+Official university email-domain verification; real SMTP delivery/SPF/DKIM/DMARC; real storage and backup credentials; privacy/legal review; final brand. Approved concept bitmap is absent from repo: visual comparison currently uses docs/DESIGN.md.
