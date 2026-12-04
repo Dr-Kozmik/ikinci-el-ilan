@@ -72,7 +72,7 @@ async function readDetail(tx: Prisma.TransactionClient, actor: Actor, id: string
   return toListingDetail(row, actor);
 }
 
-export async function createListing(actor: Actor, input: CreateListingInput): Promise<ListingDetailDTO> {
+export async function createListing(actor: Actor, input: unknown): Promise<ListingDetailDTO> {
   const data = listingChanges(createListingSchema.parse(input));
   return db.$transaction(async (tx) => {
     await assertCampusCourse(tx, actor, data.courseId);
@@ -88,7 +88,7 @@ export async function getListing(actor: Actor, id: string): Promise<ListingDetai
   return readDetail(db, actor, marketplaceIdSchema.parse(id));
 }
 
-export async function updateListing(actor: Actor, id: string, input: UpdateListingInput): Promise<ListingDetailDTO> {
+export async function updateListing(actor: Actor, id: string, input: unknown): Promise<ListingDetailDTO> {
   const listingId = marketplaceIdSchema.parse(id);
   const update = updateListingSchema.parse(input);
 
@@ -143,7 +143,7 @@ export async function publishListing(actor: Actor, id: string): Promise<ListingD
   });
 }
 
-export async function changeListingState(actor: Actor, id: string, input: ListingStateInput): Promise<ListingDetailDTO> {
+export async function changeListingState(actor: Actor, id: string, input: unknown): Promise<ListingDetailDTO> {
   const listingId = marketplaceIdSchema.parse(id);
   const { action } = listingStateSchema.parse(input);
   return db.$transaction(async (tx) => {
