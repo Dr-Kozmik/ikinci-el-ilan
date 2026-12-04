@@ -1,4 +1,4 @@
-import {api,checkOrigin,jsonBody} from '@/lib/http';
+import {api,checkOrigin} from '@/lib/http';
 import {requireActor} from '@/lib/permissions';
 import {uploadListingImage} from '@/features/listings/images';
 import {AppError} from '@/lib/errors';

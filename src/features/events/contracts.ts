@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import type { ListingStatus, NotificationType, OfferStatus } from '@/generated/prisma/client';
+
+export const USER_EVENT_TYPES = [
+  'message.created',
+  'conversation.read',
+  'offer.created',
+  'offer.updated',
+  'listing.updated',
+  'notification.created',
+  'notification.read',
+] as const;
+
+export const userEventTypeSchema = z.enum(USER_EVENT_TYPES);
+export type UserEventType = z.infer<typeof userEventTypeSchema>;
+
+export const eventCursorSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,19}$/, 'Geçersiz olay imleci.');
+
+export const listEventsQuerySchema = z.strictObject({
+  after: eventCursorSchema.optional(),
+  cursor: eventCursorSchema.optional(),
+  limit: z
+    .union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
+    .pipe(z.number().int().min(1).max(200))
+    .default(200),
+});
+
+export type ListEventsQueryInput = z.input<typeof listEventsQuerySchema>;
+
+export type EventMessagePayloadDTO = {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  clientMessageId: string;
+  body: string;
+  createdAt: string;
+};
+
+export type EventOfferPayloadDTO = {
+  id: string;
+  listingId: string;
+  conversationId: string;
+  proposerId: string;
+  recipientId: string;
+  amountKurus: number;
+  clientOfferId: string;
+  previousOfferId: string | null;
+  status: OfferStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EventNotificationPayloadDTO = {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  href: string;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type MessageCreatedPayload = {
+  conversationId: string;
+  message: EventMessagePayloadDTO;
+};
+
+export type ConversationReadPayload = {
+  conversationId: string;
+  userId: string;
+  lastReadMessageId: string;
+};
+
+export type OfferCreatedPayload = {
+  conversationId: string;
+  listingId: string;
+  offer: EventOfferPayloadDTO;
+  supersededOfferId?: string | null;
+};
+
+export type OfferUpdatedPayload = {
+  conversationId: string;
+  listingId: string;
+  offer: EventOfferPayloadDTO;
+  listingStatus?: ListingStatus;
+  acceptedOfferId?: string | null;
+};
+
+export type ListingUpdatedPayload = {
+  listingId: string;
+  status: ListingStatus;
+  acceptedOfferId: string | null;
+  canceledOfferId?: string | null;
+};
+
+export type NotificationCreatedPayload = {
+  notification: EventNotificationPayloadDTO;
+};
+
+export type NotificationReadPayload = {
+  notificationId?: string;
+  all?: boolean;
+  readAt: string;
+};
+
+export type UserEventPayloadMap = {
+  'message.created': MessageCreatedPayload;
+  'conversation.read': ConversationReadPayload;
+  'offer.created': OfferCreatedPayload;
+  'offer.updated': OfferUpdatedPayload;
+  'listing.updated': ListingUpdatedPayload;
+  'notification.created': NotificationCreatedPayload;
+  'notification.read': NotificationReadPayload;
+};
+
+export type UserEventDTO<T extends UserEventType = UserEventType> = {
+  id: string;
+  seq: string;
+  type: T;
+  payload: UserEventPayloadMap[T];
+  createdAt: string;
+};
+
+export type AnyUserEventDTO = {
+  [K in UserEventType]: UserEventDTO<K>;
+}[UserEventType];
+
+export type EventPageDTO = {
+  items: AnyUserEventDTO[];
+  lastSeq: string;
+  reset: boolean;
+};
+
+export const userEventEnvelopeSchema = z.object({
+  id: z.string().min(1),
+  seq: eventCursorSchema,
+  type: userEventTypeSchema,
+  payload: z.record(z.string(), z.unknown()),
+  createdAt: z.string().min(1),
+});

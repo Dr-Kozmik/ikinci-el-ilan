@@ -1,0 +1,94 @@
+import type { Metadata } from 'next';
+import { notFound, redirect } from 'next/navigation';
+import { PublicProfileView, type PublicProfileDTO } from '@/features/client/profile';
+import { marketplaceIdSchema } from '@/features/listings/contracts';
+import { listingCardSelect, toListingCard } from '@/features/listings/dto';
+import { getVerifiedIdentity } from '@/lib/auth';
+import { db } from '@/lib/db';
+import { getOptionalActor } from '@/lib/permissions';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Üye profili',
+};
+
+export default async function PublicProfilePage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id: rawId } = await params;
+  const parsedId = marketplaceIdSchema.safeParse(rawId);
+  if (!parsedId.success) {
+    notFound();
+  }
+  const id = parsedId.data;
+
+  const identity = await getVerifiedIdentity();
+  if (!identity) {
+    redirect('/giris?next=' + encodeURIComponent(`/profil/${id}`));
+  }
+
+  const actor = await getOptionalActor();
+  if (!actor) {
+    redirect('/profil/olustur?next=' + encodeURIComponent(`/profil/${id}`));
+  }
+
+  const target = await db.profile.findFirst({
+    where: {
+      universityId: actor.universityId,
+      emailVerifiedAt: { not: null },
+      user: { banned: false },
+      OR: [{ userId: id }, { id }],
+    },
+    select: {
+      userId: true,
+      displayName: true,
+      university: { select: { name: true } },
+      department: { select: { name: true } },
+    },
+  });
+
+  if (!target) {
+    notFound();
+  }
+
+  const isSelf = target.userId === actor.userId;
+
+  const [listingRows, blockRow] = await Promise.all([
+    db.listing.findMany({
+      where: {
+        universityId: actor.universityId,
+        sellerId: target.userId,
+        status: 'ACTIVE',
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 24,
+      select: listingCardSelect(actor),
+    }),
+    isSelf
+      ? Promise.resolve(null)
+      : db.block.findUnique({
+          where: {
+            blockerId_blockedId: {
+              blockerId: actor.userId,
+              blockedId: target.userId,
+            },
+          },
+          select: { id: true },
+        }),
+  ]);
+
+  const dto: PublicProfileDTO = {
+    userId: target.userId,
+    displayName: target.displayName,
+    universityName: target.university.name,
+    departmentName: target.department?.name ?? null,
+    isSelf,
+    isBlocked: Boolean(blockRow),
+    activeListings: listingRows.map(toListingCard),
+  };
+
+  return <PublicProfileView profile={dto} />;
+}

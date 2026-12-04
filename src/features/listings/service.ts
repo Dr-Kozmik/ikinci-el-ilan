@@ -1,6 +1,8 @@
 import 'server-only';
 import { z } from 'zod';
 import type { Listing, Prisma } from '@/generated/prisma/client';
+import { appendUserEvents, type PendingUserEvent } from '@/features/events/service';
+import { createNotificationRecord } from '@/features/notifications/service';
 import { db } from '@/lib/db';
 import { assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
@@ -18,11 +20,9 @@ import {
   marketplaceIdSchema,
   ownListingsSchema,
   updateListingSchema,
-  type CreateListingInput,
   type ListingDetailDTO,
   type ListingMetadataDTO,
   type ListingPageDTO,
-  type ListingStateInput,
   type OwnListingsInput,
   type UpdateListingInput,
 } from './contracts';
@@ -72,7 +72,7 @@ async function readDetail(tx: Prisma.TransactionClient, actor: Actor, id: string
   return toListingDetail(row, actor);
 }
 
-export async function createListing(actor: Actor, input: CreateListingInput): Promise<ListingDetailDTO> {
+export async function createListing(actor: Actor, input: unknown): Promise<ListingDetailDTO> {
   const data = listingChanges(createListingSchema.parse(input));
   return db.$transaction(async (tx) => {
     await assertCampusCourse(tx, actor, data.courseId);
@@ -88,7 +88,7 @@ export async function getListing(actor: Actor, id: string): Promise<ListingDetai
   return readDetail(db, actor, marketplaceIdSchema.parse(id));
 }
 
-export async function updateListing(actor: Actor, id: string, input: UpdateListingInput): Promise<ListingDetailDTO> {
+export async function updateListing(actor: Actor, id: string, input: unknown): Promise<ListingDetailDTO> {
   const listingId = marketplaceIdSchema.parse(id);
   const update = updateListingSchema.parse(input);
 
@@ -143,29 +143,45 @@ export async function publishListing(actor: Actor, id: string): Promise<ListingD
   });
 }
 
-export async function changeListingState(actor: Actor, id: string, input: ListingStateInput): Promise<ListingDetailDTO> {
+export async function changeListingState(actor: Actor, id: string, input: unknown): Promise<ListingDetailDTO> {
   const listingId = marketplaceIdSchema.parse(id);
   const { action } = listingStateSchema.parse(input);
   return db.$transaction(async (tx) => {
     const listing = await lockOwnedListing(tx, actor, listingId);
     const data: Prisma.ListingUncheckedUpdateInput = {};
     const active = listing.status === 'ACTIVE';
+    let acceptedOffer: {
+      id: string;
+      conversationId: string;
+      proposerId: string;
+      recipientId: string;
+    } | null = null;
+    let canceledOfferId: string | null = null;
 
     switch (action) {
       case 'RESERVE': {
         if (listing.status === 'RESERVED') return readDetail(tx, actor, listingId);
         assert(active, 'INVALID_LISTING_STATE', 'Bu ilan rezerve edilemez.', 409);
-        const agreement = listing.acceptedOfferId && await tx.offer.findFirst({
-          where: { id: listing.acceptedOfferId, listingId, status: 'ACCEPTED' },
-          select: { id: true },
-        });
+        const agreement = listing.acceptedOfferId
+          ? await tx.offer.findFirst({
+              where: { id: listing.acceptedOfferId, listingId, status: 'ACCEPTED' },
+              select: { id: true, conversationId: true, proposerId: true, recipientId: true },
+            })
+          : null;
         assert(agreement, 'AGREEMENT_REQUIRED', 'Rezervasyon için kabul edilmiş teklif gerekli.', 409);
+        acceptedOffer = agreement;
         data.status = 'RESERVED';
         break;
       }
       case 'SOLD':
         if (listing.status === 'SOLD') return readDetail(tx, actor, listingId);
         assert(active || listing.status === 'RESERVED', 'INVALID_LISTING_STATE', 'Bu ilan satıldı olarak işaretlenemez.', 409);
+        if (listing.acceptedOfferId) {
+          acceptedOffer = await tx.offer.findFirst({
+            where: { id: listing.acceptedOfferId, listingId, status: 'ACCEPTED' },
+            select: { id: true, conversationId: true, proposerId: true, recipientId: true },
+          });
+        }
         data.status = 'SOLD';
         break;
       case 'REOPEN':
@@ -177,6 +193,7 @@ export async function changeListingState(actor: Actor, id: string, input: Listin
             data: { status: 'CANCELED' },
           });
           assert(canceled.count === 1, 'INVALID_AGREEMENT', 'İlanın anlaşma durumu değişti.', 409);
+          canceledOfferId = listing.acceptedOfferId;
           data.acceptedOfferId = null;
         }
         data.status = 'ACTIVE';
@@ -194,6 +211,54 @@ export async function changeListingState(actor: Actor, id: string, input: Listin
       data,
       select: listingDetailSelect(actor),
     });
+
+    const members = await tx.conversationMember.findMany({
+      where: { conversation: { listingId } },
+      select: { userId: true },
+    });
+    const recipientIds = [...new Set([listing.sellerId, ...members.map((member) => member.userId)])];
+    const listingPayload = {
+      listingId,
+      status: updated.status,
+      acceptedOfferId: updated.acceptedOfferId,
+      ...(canceledOfferId ? { canceledOfferId } : {}),
+    };
+
+    const pendingEvents: PendingUserEvent[] = recipientIds.map((userId) => ({
+      userId,
+      type: 'listing.updated',
+      payload: listingPayload,
+    }));
+
+    if ((action === 'RESERVE' || action === 'SOLD') && acceptedOffer) {
+      const buyerId =
+        acceptedOffer.proposerId === listing.sellerId
+          ? acceptedOffer.recipientId
+          : acceptedOffer.proposerId;
+      if (buyerId !== listing.sellerId) {
+        const notification = await createNotificationRecord(tx, {
+          userId: buyerId,
+          type: 'SYSTEM',
+          title:
+            action === 'RESERVE'
+              ? 'İlan senin için rezerve edildi'
+              : 'İlan satıldı olarak işaretlendi',
+          body:
+            action === 'RESERVE'
+              ? `${listing.title} ilanı satıcı tarafından senin için rezerve edildi.`
+              : `${listing.title} ilanı satıcı tarafından satıldı olarak işaretlendi.`,
+          href: `/mesajlar/${acceptedOffer.conversationId}`,
+        });
+        pendingEvents.push({
+          userId: buyerId,
+          type: 'notification.created',
+          payload: { notification },
+        });
+      }
+    }
+
+    await appendUserEvents(tx, pendingEvents);
+
     return toListingDetail(updated, actor);
   });
 }
