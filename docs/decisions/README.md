@@ -1,0 +1,10 @@
+# ADR register
+Status: baseline proposed unless user decision explicitly identified. Record date, context, options, decision, consequences, verification and superseding ADR.
+- ADR-001 accepted direction: TypeScript/PostgreSQL/Prisma; self-host first. Proposed implementation: single Next.js modular monolith rather than separate NestJS; lower ops burden, revisit when measured.
+- ADR-002 product: no transactional commerce; accepted offer is negotiation, explicit reservation.
+- ADR-003 proposed: Better Auth Email OTP + exact campus allowlist; no evidence of active enrollment, no documents.
+- ADR-004 proposed: durable DB events + SSE + HTTP writes + polling; per-user ordered cursor, atomic outbox. No Redis until measured.
+- ADR-005 accepted visual direction: white canvas, forest/lime, responsive V2; exact tokens/typography provisional.
+- ADR-006 proposed: private S3 storage adapter, local synthetic demo.
+- ADR-007 proposed: pnpm, strict TS, Vitest, Playwright and CI; version compatibility gate.
+- ADR-008 proposed: single campus/book MVP, multi-campus schema; additional categories gated.
