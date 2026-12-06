@@ -16,6 +16,8 @@ pnpm db:seed
 pnpm dev
 ```
 
+`pnpm db:seed` loads synthetic demo accounts (including a demo moderator and a demo administrator, `demo.yonetici@ogr.akdeniz.edu.tr`), demo listings and forum categories. It only runs against a loopback database (`localhost`, `127.0.0.1`, `[::1]`). Any other host (for example the Compose-internal name `postgres`) needs the explicit opt-in `ALLOW_DEMO_SEED=1`, and `NODE_ENV=production` is always refused. Never set the opt-in on a real deployment.
+
 Open [http://localhost:3000](http://localhost:3000). Use the same hostname for browser tests and `BETTER_AUTH_URL` so the request origin matches. The sample credentials and the sample auth secret are for local development. To use a unique local auth secret, replace `BETTER_AUTH_SECRET` in your ignored `.env` with the output of `openssl rand -hex 32`.
 
 | Service | Loopback address | Data |
@@ -100,6 +102,28 @@ curl -fsS http://localhost:3000/api/ready
 
 The script starts a fresh network-disabled PostgreSQL container with temporary storage. It creates two databases, writes synthetic rows, dumps the first database, restores into the second, and compares the rows and primary key. The container and its temporary archive are removed when it exits. The script accepts only the `--disposable` flag and takes its PostgreSQL image from Compose.
 
+## First administrator and campus bootstrap (production)
+
+Releases never seed demo data. The Coolify `migrate` service runs `pnpm db:migrate` and `pnpm exec tsx prisma/bootstrap-campus.ts` (idempotent: campus row, allowed e-mail domain, department/course catalogue, no accounts). Create the first administrator once, after that person has signed in with the e-mail OTP and completed the profile:
+
+```bash
+# dry run (default) prints the change; --apply performs it and writes an AuditLog row
+pnpm exec tsx --conditions=react-server scripts/promote-admin.ts --email name@ogr.akdeniz.edu.tr
+pnpm exec tsx --conditions=react-server scripts/promote-admin.ts --email name@ogr.akdeniz.edu.tr --apply
+```
+
+Run it with the release job's `DATABASE_URL` (for example in the `app-build` image). The role applies on the next request. Further moderators and administrators are managed in the admin panel by an administrator.
+
+**Check existing deployments.** Earlier Coolify releases ran `pnpm db:seed` on every deploy, so a deployed database can already contain the demo accounts (`demo.admin@`, `demo.ayse@`, `demo.mehmet@`, `demo.zeynep@`, `demo.can@ogr.akdeniz.edu.tr`, one of them MODERATOR) and demo listings. Review them with SQL (`SELECT email, role FROM "User" WHERE email LIKE 'demo.%'`) and remove or demote them deliberately; no script does this automatically.
+
+## Client IP for OTP rate limits (`AUTH_TRUSTED_IP_HEADER`)
+
+OTP send/verify limits are counted per client IP. Without a trusted address header every client falls into one shared bucket, so one abusive client can exhaust the quota for the whole campus. Set `AUTH_TRUSTED_IP_HEADER` to the name of a header that your reverse proxy sets to the single client IP **and overwrites** if the client sent it (for example `x-real-ip`; do not point it at an appended list such as `x-forwarded-for` unless the proxy rewrites it to one address). Leave it empty for local development. Confirm in the proxy configuration that a client-supplied value is replaced, not forwarded. The app accepts only a syntactically valid IP and otherwise uses the shared bucket.
+
+## PostgreSQL extensions
+
+The forum migration runs `CREATE EXTENSION IF NOT EXISTS pg_trgm`. `pg_trgm` is a trusted extension (PostgreSQL 13 and later), so the database owner can create it; the `postgres:17` images used here ship it. If your managed provider restricts extensions, enable `pg_trgm` once with an administrator account before running `pnpm db:migrate`.
+
 ## Production configuration
 
 Build the Dockerfile `web` target with the checked-in lockfile. Inject configuration at runtime through the deploy platform or secret manager. Use the `app-build` target for a one-off migration job with the release's schema and `pnpm db:migrate`. Supply that job's database connection through the secret manager. Release web traffic after the migration succeeds and `/api/ready` returns success.
@@ -109,6 +133,7 @@ Build the Dockerfile `web` target with the checked-in lockfile. Inject configura
 | `DATABASE_URL` | Private PostgreSQL endpoint with TLS according to the provider's CA policy and a dedicated application account. Use elevated migration rights only in the release job. |
 | `BETTER_AUTH_URL` | Exact public HTTPS origin |
 | `BETTER_AUTH_SECRET` | Unique high-entropy secret, managed outside the image and Git |
+| `AUTH_TRUSTED_IP_HEADER` | Header your proxy overwrites with the single client IP (see above); empty means one shared OTP bucket |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASS` | Approved SMTP relay, verified sender and service credentials |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Maintained HTTPS S3-compatible endpoint, private bucket and credentials scoped to required object actions |
 
