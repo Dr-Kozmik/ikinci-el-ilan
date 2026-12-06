@@ -1,4 +1,4 @@
-# Project state — 2026-12-05
+# Project state — 2026-12-06
 
 ## Completed
 - Stack pinned and installed (pnpm 10.32.1, Node 24, Next 16.5.0, React 19.3.1, Prisma 7.10.1, Better Auth 1.7.29, TS 5.9.3, Tailwind 4.3.5). See ADR-009 and docs/RESEARCH.md.
@@ -8,8 +8,17 @@
 - Better Auth Email OTP with university-domain policy, rate limiting (AuthRateBucket), origin (CSRF) checks, safe return paths.
 - Listings (draft→publish, photos via S3/MinIO, state RESERVE/SOLD/REOPEN/ARCHIVE with events), search incl. "termo 2" → "Termodinamik II", favorites, moderation/reports, blocks (list/unblock).
 - Realtime: conversations, messages (idempotent clientMessageId), offers/counter/accept/reject/withdraw (row lock + transaction + unique index), notifications, per-user UserEvent sequence, SSE `/api/events/stream` (Last-Event-ID replay, heartbeat, DB poll) + `/api/events` polling fallback.
-- Pages: /, /kesfet, /ilan/[id], /ilan/yeni, /ilan/[id]/duzenle, /mesajlar, /mesajlar/[id], /bildirimler, /kaydedilenler, /giris, /dogrula, /profil, /profil/[id], /ilanlarim, /ayarlar, /yonetim/raporlar.
+- Pages: /, /kesfet, /ilan/[id], /ilan/yeni, /ilan/[id]/duzenle, /mesajlar, /mesajlar/[id], /bildirimler, /kaydedilenler, /giris, /dogrula, /profil, /profil/[id], /ilanlarim (308 to /profil/ilanlarim), /ayarlar.
 - Local infra: compose.yaml (postgres, postgres-test, mailpit, minio).
+
+## December 2026 audit work (branch feat/forum-admin)
+- Paket A (schema, contracts, rate limiter, audit, permissions) committed in fb8d3d4. Paket B (forum) and C (admin) routes exist in the tree (see docs/ARCHITECTURE.md); Paket D (this entry): F-03 streaming upload limit, F-04 SSE re-verification, F-05 quotas on write services, F-06 startup warning, F-07 CSP/HSTS/COOP, F-17 server page gate, F-18 metadata/robots/sitemap/manifest/icon, F-19 loading/error states, F-20 deletion request (`/api/me/deletion-request`, settings card), F-21 `/ilanlarim` redirect, F-22 shell (Forum tab, desktop Forum link), F-23 report-form a11y, F-25 icon/robots, F-32 nightly e2e job in CI, temporary bans (`bannedUntil`) enforced, notifications Forum tab.
+- Not done by D: F-33 (needs package.json `lint` scope), F-31 (pg deprecation source not investigated), F-12 only documented.
+
+## Validation Paket D (2026-12-06, Node 22.23.5, PostgreSQL 16 on 55443; whole tree incl. other agents' work at that moment)
+- `pnpm lint` clean · `pnpm typecheck` 0 errors · `pnpm test` 20 files / 143 tests passed · `pnpm db:migrate` OK · `pnpm test:integration` 7 files / 90 tests passed (incl. tests/integration/rate-limits.test.ts) · `pnpm build` OK in a copy (/var/tmp/ilan-d).
+- Playwright (copy, chromium 1243, S3 stub instead of MinIO, no Mailpit): a11y.spec.ts, security.spec.ts "Platform hardening" and responsive.spec.ts "Mobile shell navigation" 18/18 passed (CSP headers, no console/CSP errors on `/`, guest redirects with next=, robots/sitemap/manifest/icon, 413 above 8 MB, 360/390 px nav with Forum + heart + bell, 44px targets, no overflow, notifications Forum tab, deletion request flow). `curl -I` on `next start` shows CSP, HSTS, COOP, X-Frame-Options, nosniff.
+- NOT run: the pre-existing e2e specs (demo, realtime, first responsive test, OTP security tests) need Mailpit and MinIO, which are not available here; run `pnpm test:e2e` with `docker compose up` before merging.
 
 ## Validation (2026-12-05)
 - `pnpm typecheck` 0 errors · `pnpm lint` clean · `pnpm test` 44/44 · `pnpm test:integration` 13/13 · `pnpm build` OK.

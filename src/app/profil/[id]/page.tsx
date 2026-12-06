@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { PublicProfileView, type PublicProfileDTO } from '@/features/client/profile';
 import { marketplaceIdSchema } from '@/features/listings/contracts';
 import { listingCardSelect, toListingCard } from '@/features/listings/dto';
+import { notBannedUserWhere } from '@/features/auth/ban';
 import { getVerifiedIdentity } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getOptionalActor } from '@/lib/permissions';
@@ -39,7 +40,7 @@ export default async function PublicProfilePage({
     where: {
       universityId: actor.universityId,
       emailVerifiedAt: { not: null },
-      user: { banned: false },
+      user: notBannedUserWhere(),
       OR: [{ userId: id }, { id }],
     },
     select: {

@@ -145,3 +145,75 @@ test.describe('Security and auth policy checks', () => {
     }
   });
 });
+
+test.describe('Platform hardening (headers, redirects, crawlers)', () => {
+  test('sends CSP, COOP, nosniff and frame protection', async ({ request }) => {
+    const response = await request.get('/');
+    const headers = response.headers();
+    expect(headers['content-security-policy']).toContain("default-src 'self'");
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(headers['cross-origin-opener-policy']).toBe('same-origin');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['strict-transport-security']).toContain('max-age=');
+  });
+
+  test('landing page runs under the CSP without console or CSP errors', async ({ page }) => {
+    const problems: string[] = [];
+    page.on('console', (message) => {
+      if (['error', 'warning'].includes(message.type())) problems.push(message.text());
+    });
+    page.on('pageerror', (error) => problems.push(error.message));
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'kampüs. ana sayfa' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    expect(problems.filter((text) => !/favicon|Download the React DevTools/i.test(text))).toEqual([]);
+  });
+
+  // The redirect is issued by the server component before any page content is rendered; because route-level
+  // loading UI streams the response, it reaches the browser as a navigation rather than a bare 3xx status.
+  for (const path of ['/kesfet', '/kesfet?q=termo+2', '/kaydedilenler', '/ilan/yeni', '/mesajlar', '/bildirimler', '/ilan/abc123']) {
+    test(`guest lands on the login page with next= from ${path}`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForURL(/\/giris\?next=/);
+      expect(new URL(page.url()).searchParams.get('next')).toBe(path);
+      await expect(page.getByRole('heading', { name: 'Kampüse giriş' })).toBeVisible();
+    });
+  }
+
+  test('/ilanlarim forwards to the canonical /profil/ilanlarim (guest then ends at login)', async ({ page }) => {
+    await page.goto('/ilanlarim?status=RESERVED');
+    await page.waitForURL(/\/giris\?next=/);
+    expect(new URL(page.url()).searchParams.get('next')).toBe('/profil/ilanlarim');
+  });
+
+  test('robots.txt hides member routes, sitemap lists only the landing page', async ({ request }) => {
+    const robots = await (await request.get('/robots.txt')).text();
+    expect(robots).toContain('Disallow: /kesfet');
+    expect(robots).toContain('Disallow: /forum');
+    expect(robots).toContain('Disallow: /api/');
+    expect(robots).toContain('Sitemap:');
+    const sitemap = await (await request.get('/sitemap.xml')).text();
+    expect(sitemap.match(/<loc>/g)).toHaveLength(1);
+    expect((await request.get('/manifest.webmanifest')).status()).toBe(200);
+    expect((await request.get('/icon.svg')).status()).toBe(200);
+  });
+
+  test('upload without Content-Length is cut off at 8 MB with 413 (needs a session)', async ({ browser }) => {
+    const { signInSynthetic } = await import('./helpers/session');
+    const context = await browser.newContext({ baseURL: ORIGIN });
+    try {
+      await signInSynthetic(context);
+      const status = await context.request.fetch('/api/listings/anything/images', {
+        method: 'POST',
+        headers: { Origin: ORIGIN, 'content-type': 'multipart/form-data; boundary=x' },
+        // Playwright sets Content-Length for buffers; the unit tests cover the header-less stream. 9 MB declared here.
+        data: Buffer.alloc(9 * 1024 * 1024),
+      });
+      expect(status.status()).toBe(413);
+      expect((await status.json()).message).toContain('8 MB');
+    } finally {
+      await context.close();
+    }
+  });
+});

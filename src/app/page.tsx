@@ -1,5 +1,16 @@
+import type { Metadata } from 'next';
 import type { ListingCardDTO } from '@/components/listing-card';
 import { PublicLanding } from '@/features/ui/public-landing';
+
+export const metadata: Metadata = {
+  robots: { index: true, follow: true },
+  openGraph: {
+    title: 'kampüs. | Kampüsünde ikinci el',
+    description: 'Akdeniz Üniversitesi pilotunda kampüsüne yakın ikinci el ders kitaplarını keşfet.',
+    type: 'website',
+    locale: 'tr_TR',
+  },
+};
 
 const syntheticLandingSamples: readonly ListingCardDTO[] = [
   {

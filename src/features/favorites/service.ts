@@ -1,6 +1,7 @@
 import 'server-only';
 import { db, lockListing } from '@/lib/db';
 import type { Actor } from '@/lib/permissions';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { assertListingFound, listingVisibleTo } from '@/features/listings/access';
 import {
   marketplaceIdSchema,
@@ -15,6 +16,7 @@ import { setFavoriteSchema } from './contracts';
 export async function setFavorite(actor: Actor, listingId: string, favorite: boolean): Promise<{ isFavorite: boolean }> {
   const id = marketplaceIdSchema.parse(listingId);
   const { favorite: shouldSave } = setFavoriteSchema.parse({ favorite });
+  await enforceRateLimit(RATE_LIMITS.favorite, actor.userId);
   if (!shouldSave) {
     await db.favorite.deleteMany({ where: { userId: actor.userId, listingId: id } });
     return { isFavorite: false };

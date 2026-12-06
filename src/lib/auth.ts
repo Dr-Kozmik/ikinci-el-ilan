@@ -5,6 +5,7 @@ import { emailOTP } from 'better-auth/plugins';
 import { headers as nextHeaders } from 'next/headers';
 import type { Prisma } from '@/generated/prisma/client';
 import { authOperation, CAMPUS_DOMAIN, campusEmail, OTP_SECONDS, sendCodeBody, verifyCodeBody } from '@/features/auth/policy';
+import { isBanActive, isBanExpired } from '@/features/auth/ban';
 import { authDigest, chargeAddress, chargeIp } from '@/features/auth/limits';
 import { db } from './db';
 import { AppError } from './errors';
@@ -32,8 +33,8 @@ function makeAuth(client: Prisma.TransactionClient, queueMail?: (mail: PendingMa
     databaseHooks: {
       session: { create: { before: async session => {
         const user = await client.user.findUnique({ where: { id: session.userId },
-          select: { email: true, banned: true, emailVerified: true } });
-        if (!user || user.banned || !user.emailVerified || !campusEmail.safeParse(user.email).success) return false;
+          select: { email: true, banned: true, bannedUntil: true, emailVerified: true } });
+        if (!user || isBanActive(user) || !user.emailVerified || !campusEmail.safeParse(user.email).success) return false;
       } } },
     },
     plugins: [emailOTP({
@@ -57,8 +58,13 @@ export async function getVerifiedIdentity(headers?: Headers) {
   const current = await reader.api.getSession({ headers: requestHeaders });
   if (!current) return null;
   const user = await db.user.findUnique({ where: { id: current.user.id },
-    select: { id: true, role: true, banned: true, emailVerified: true, email: true } });
-  if (!user || user.banned || !user.emailVerified || !campusEmail.safeParse(user.email).success) return null;
+    select: { id: true, role: true, banned: true, bannedUntil: true, emailVerified: true, email: true } });
+  if (!user || isBanActive(user) || !user.emailVerified || !campusEmail.safeParse(user.email).success) return null;
+  if (isBanExpired(user)) {
+    // The temporary ban ran out: clear the flags so admin lists and queries agree. Best effort, never blocks the request.
+    await db.user.updateMany({ where: { id: user.id, banned: true, bannedUntil: { lte: new Date() } },
+      data: { banned: false, bannedUntil: null, bannedReason: null } }).catch(() => undefined);
+  }
   const campus = await db.universityDomain.findUnique({ where: { domain: CAMPUS_DOMAIN }, select: { universityId: true } });
   if (!campus) throw new AppError('CAMPUS_UNAVAILABLE', 'Kampüs erişimi geçici olarak kullanılamıyor.', 503);
   return { userId: user.id, universityId: campus.universityId, role: user.role };

@@ -3,6 +3,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
 import { AppError, assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { appendUserEvents, getLatestUserEventSeq } from '@/features/events/service';
 import { createNotificationRecord } from '@/features/notifications/service';
 import {
@@ -365,6 +366,7 @@ export async function sendMessage(
 ): Promise<MessageDTO> {
   const conversationId = realtimeIdSchema.parse(conversationIdInput);
   const { body, clientMessageId } = sendMessageSchema.parse(input);
+  await enforceRateLimit(RATE_LIMITS.message, actor.userId);
 
   try {
     return await db.$transaction(async (tx) => {

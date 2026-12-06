@@ -23,7 +23,7 @@ export default async function ProfilePage() {
       initialProfile={profile}
       departments={departments}
       userId={identity.userId}
-      isModerator={identity.role === 'MODERATOR'}
+      isModerator={identity.role === 'MODERATOR' || identity.role === 'ADMIN'}
     />
   );
 }

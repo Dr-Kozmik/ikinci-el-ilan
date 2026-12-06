@@ -1,7 +1,7 @@
 import 'server-only';
 import sharp from 'sharp';
 import { AppError, assert } from '@/lib/errors';
-import { maxListingImageBytes } from './contracts';
+import { listingImageTooLargeMessage, maxListingImageBytes } from './contracts';
 
 const maxInputDimension = 6000;
 const maxInputPixels = 24_000_000;
@@ -16,7 +16,7 @@ function imageFormat(bytes: Buffer) {
 
 export async function prepareListingImage(file: Blob) {
   assert(file instanceof Blob && file.size > 0, 'IMAGE_REQUIRED', 'Bir fotoğraf seç.');
-  assert(file.size <= maxListingImageBytes, 'IMAGE_TOO_LARGE', 'Fotoğraf en fazla 8 MB olabilir.', 413);
+  assert(file.size <= maxListingImageBytes, 'IMAGE_TOO_LARGE', listingImageTooLargeMessage, 413);
   const input = Buffer.from(await file.arrayBuffer());
   const format = imageFormat(input);
   assert(format, 'IMAGE_TYPE_UNSUPPORTED', 'JPEG, PNG veya WebP fotoğraf seç.', 415);
@@ -37,7 +37,7 @@ export async function prepareListingImage(file: Blob) {
       .resize({ width: maxOutputDimension, height: maxOutputDimension, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 82 })
       .toBuffer();
-    assert(bytes.byteLength <= maxListingImageBytes, 'IMAGE_TOO_LARGE', 'Fotoğraf en fazla 8 MB olabilir.', 413);
+    assert(bytes.byteLength <= maxListingImageBytes, 'IMAGE_TOO_LARGE', listingImageTooLargeMessage, 413);
     return { bytes, mimeType: 'image/webp', sizeBytes: bytes.byteLength };
   } catch (error) {
     if (error instanceof AppError) throw error;

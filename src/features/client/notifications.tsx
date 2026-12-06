@@ -21,22 +21,25 @@ import type {
   MarkAllNotificationsReadDTO,
   NotificationDTO,
   NotificationPageDTO,
+  NotificationTypeValue,
 } from '@/features/notifications/contracts';
 import { ClientError, request } from './api';
 import { ResourceError } from './resource';
 
-type NotificationFilter = 'ALL' | 'MESSAGE' | 'OFFER' | 'SYSTEM';
+type NotificationFilter = 'ALL' | NotificationTypeValue;
 
 const FILTER_TABS: readonly { value: NotificationFilter; label: string }[] = [
   { value: 'ALL', label: 'Tümü' },
   { value: 'MESSAGE', label: 'Mesajlar' },
   { value: 'OFFER', label: 'Teklifler' },
+  { value: 'FORUM', label: 'Forum' },
   { value: 'SYSTEM', label: 'Sistem' },
 ];
 
 const TYPE_LABELS: Record<string, string> = {
   MESSAGE: 'Mesaj',
   OFFER: 'Teklif',
+  FORUM: 'Forum',
   SYSTEM: 'Sistem',
 };
 
@@ -225,7 +228,7 @@ export function Notifications() {
               Bildirimler
             </h1>
             <p className="mt-1.5 text-sm md:text-base text-[var(--muted)]">
-              Yeni mesajlar ve teklifler, kaçırmadan.
+              Yeni mesajlar, teklifler ve forum yanıtları, kaçırmadan.
             </p>
           </div>
 
@@ -299,7 +302,7 @@ export function Notifications() {
             title="Şimdilik her şey sakin."
             description={
               filter === 'ALL'
-                ? 'Yeni mesaj ve teklif geldiğinde burada göreceksin.'
+                ? 'Yeni mesaj, teklif ya da forum yanıtı geldiğinde burada göreceksin.'
                 : 'Bu kategoride henüz bildirim yok.'
             }
             action={

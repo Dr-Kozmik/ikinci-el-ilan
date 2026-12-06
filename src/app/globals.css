@@ -207,6 +207,7 @@ body {
 
 .campus-header-nav__icon:hover,
 .campus-header-nav__icon[aria-current] { background: var(--forest-light); }
+.campus-header-nav__icon[href="/forum"],
 .campus-header-nav__icon[href="/mesajlar"],
 .campus-header-nav__icon[href="/profil"],
 .campus-header-nav .campus-header-nav__publish { display: none; }
@@ -405,6 +406,10 @@ body {
 .campus-route-skeleton__image { aspect-ratio: 4 / 3; }
 .campus-route-skeleton__line { width: 85%; height: 12px; margin-top: 14px; }
 .campus-route-skeleton__line--short { width: 55%; margin-bottom: 6px; }
+.campus-route-skeleton__rows { display: grid; gap: 10px; }
+.campus-route-skeleton__row { height: 64px; }
+.campus-route-skeleton__detail { display: grid; gap: 20px; }
+@media (min-width: 48rem) { .campus-route-skeleton__detail { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 
 .campus-listing-grid {
   display: grid;
@@ -760,6 +765,7 @@ body {
 
   .campus-location { padding-left: 16px; border-left: 1px solid var(--border); }
   .campus-header-nav { gap: 4px; }
+  .campus-header-nav__icon[href="/forum"],
   .campus-header-nav__icon[href="/mesajlar"],
   .campus-header-nav__icon[href="/profil"] { display: grid; }
   .campus-header-nav .campus-header-nav__publish { display: inline-flex; margin-left: 6px; }

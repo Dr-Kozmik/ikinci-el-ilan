@@ -1,6 +1,7 @@
 import { listUserEvents, parseEventCursor } from '@/features/events/service';
+import { createStreamAuthGuard } from '@/features/events/stream-guard';
 import { api } from '@/lib/http';
-import { requireActor } from '@/lib/permissions';
+import { getOptionalActor, requireActor } from '@/lib/permissions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,14 @@ export function GET(request: Request) {
     let cursor = parseEventCursor(
       headerLastId && headerLastId.trim().length > 0 ? headerLastId : queryAfter,
     );
+
+    // Re-verify the member while the stream lives so a ban or revoked session closes it (F-04).
+    const guard = createStreamAuthGuard({
+      verify: async () => {
+        const current = await getOptionalActor(request.headers);
+        return current !== null && current.userId === actor.userId;
+      },
+    });
 
     let closed = false;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +97,10 @@ export function GET(request: Request) {
           }
 
           try {
+            if (!(await guard.stillAllowed())) {
+              safeClose();
+              return;
+            }
             const page = await listUserEvents(actor, { after: cursor, limit: REPLAY_LIMIT });
             if (closed || request.signal.aborted) {
               safeClose();

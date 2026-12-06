@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Ban, Check, LogOut, ShieldCheck } from 'lucide-react';
 import { Button, ButtonLink, Card, Input, PageContainer } from '@/components/ui';
 import { profileInput } from '@/features/profiles/contracts';
+import { AccountDataCard } from './account-data';
 import { ClientError, request } from './api';
 import { useResource } from './resource';
 import type { DepartmentOption, ProfileDTO } from './profile';
@@ -280,6 +281,8 @@ export function SettingsWorkspace({
             Ödeme, teslimat ve garanti bu platformda yapılmaz; anlaşma sonrası kampüste ortak ve kalabalık bir alanda buluşun.
           </p>
         </Card>
+
+        <AccountDataCard />
 
         <Card className="flex flex-wrap items-center justify-between gap-4">
           <div>

@@ -4,6 +4,8 @@ import { Shell } from "../components/shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // Members-only app: every route is noindex unless it opts in (the public landing page does in app/page.tsx).
+  robots: { index: false, follow: false },
   title: {
     default: "kampüs. | Kampüsünde ikinci el",
     template: "%s | kampüs.",
