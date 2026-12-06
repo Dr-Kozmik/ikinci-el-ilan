@@ -126,20 +126,28 @@ describe('FORUM notification type', () => {
   });
 });
 
-describe('forum moderation stubs (Paket B replaces them)', () => {
-  it('throw NOT_IMPLEMENTED until implemented', async () => {
-    const actor = { id: 'u', userId: 'u', universityId: 'c', role: 'MODERATOR', displayName: 'M' } as never;
-    const reason = { reason: 'Kurallara aykırı içerik.' };
+describe('forum moderation role checks (no database is reached)', () => {
+  const member = { id: 'u', userId: 'u', universityId: 'c', role: 'USER', displayName: 'U' } as never;
+  const moderator = { id: 'm', userId: 'm', universityId: 'c', role: 'MODERATOR', displayName: 'M' } as never;
+  const reason = { reason: 'Kurallara aykırı içerik.' };
+
+  it('rejects members for every moderation call', async () => {
     const calls = [
-      moderation.hideTopic(actor, 't', reason),
-      moderation.restoreTopic(actor, 't', reason),
-      moderation.lockTopic(actor, 't', reason),
-      moderation.unlockTopic(actor, 't', reason),
-      moderation.pinTopic(actor, 't', { pinned: true, ...reason }),
-      moderation.hidePost(actor, 'p', reason),
-      moderation.restorePost(actor, 'p', reason),
-      moderation.manageCategory(actor, { action: 'archive', id: 'c', ...reason }),
+      moderation.hideTopic(member, 't', reason),
+      moderation.restoreTopic(member, 't', reason),
+      moderation.lockTopic(member, 't', reason),
+      moderation.unlockTopic(member, 't', reason),
+      moderation.pinTopic(member, 't', { pinned: true, ...reason }),
+      moderation.hidePost(member, 'p', reason),
+      moderation.restorePost(member, 'p', reason),
+      moderation.manageCategory(member, { action: 'archive', id: 'c', ...reason }),
     ];
-    for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', status: 501 });
+    for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
+
+  it('keeps category management ADMIN-only even for moderators', async () => {
+    await expect(moderation.manageCategory(moderator, { action: 'archive', id: 'c', ...reason })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
   });
 });
