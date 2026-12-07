@@ -4,6 +4,8 @@
 # Secrets/variables are set as Coolify environment variables (never committed):
 #   POSTGRES_PASSWORD, BETTER_AUTH_SECRET, BETTER_AUTH_URL, S3_ACCESS_KEY_ID,
 #   S3_SECRET_ACCESS_KEY, MAILPIT_UI_AUTH (user:pass)
+# Optional but recommended: AUTH_TRUSTED_IP_HEADER (see the web service and docs/LOCAL_DEVELOPMENT.md).
+# Demo data is NOT loaded by this stack. Create the first administrator with scripts/promote-admin.ts.
 services:
   postgres:
     image: postgres:17-alpine
@@ -65,7 +67,9 @@ services:
       - -c
       - aws --endpoint-url http://minio:9000 s3api head-bucket --bucket kampus || aws --endpoint-url http://minio:9000 s3api create-bucket --bucket kampus
 
-  # One-shot: apply migrations, then load synthetic campus metadata/demo data (idempotent).
+  # One-shot: apply migrations, then ensure the campus row/domain/course catalogue exist (idempotent,
+  # creates no accounts). Never run `db:seed` here: it creates demo moderator/admin accounts on the real
+  # school domain (docs/AUDIT-2026-12.md F-01) and now also refuses without ALLOW_DEMO_SEED=1.
   migrate:
     build:
       context: .
@@ -84,7 +88,7 @@ services:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
       S3_FORCE_PATH_STYLE: "true"
-    command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed"]
+    command: ["sh", "-c", "pnpm db:migrate && pnpm exec tsx prisma/bootstrap-campus.ts"]
 
   web:
     build:
@@ -103,6 +107,9 @@ services:
       DATABASE_URL: postgresql://kampus:${POSTGRES_PASSWORD}@postgres:5432/kampus
       BETTER_AUTH_URL: ${BETTER_AUTH_URL}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      # Name of a request header that your reverse proxy OVERWRITES with the single client IP
+      # (never a client-controllable or appended list). Empty = all clients share one OTP rate bucket.
+      AUTH_TRUSTED_IP_HEADER: ${AUTH_TRUSTED_IP_HEADER:-}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_SECURE: "false"

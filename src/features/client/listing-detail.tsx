@@ -7,7 +7,7 @@ import {request,money} from './api';
 import {useResource,ResourceError} from './resource';
 type Detail={id:string;title:string;description:string;priceKurus:number;condition:string;priceMode:string;status:string;courseName?:string;departmentName?:string;sellerName?:string;isOwner:boolean;isFavorite:boolean;canMessage:boolean;hasAcceptedOffer:boolean;images:{id:string;imageUrl:string;order:number}[]};
 export function ListingDetail({id}:{id:string}){
- const {data:d,error,loading,refresh}=useResource<Detail>(`/api/listings/${id}`);const router=useRouter();const [selected,setSelected]=useState(0);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);
+ const {data:d,error,loading,refresh}=useResource<Detail>(`/api/listings/${id}`);const router=useRouter();const [selected,setSelected]=useState(0);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [reportDone,setReportDone]=useState('');
  async function action(fn:()=>Promise<unknown>){setBusy(true);setNotice('');try{await fn();await refresh();}catch(e){setNotice(e instanceof Error?e.message:'İşlem tamamlanamadı.');}finally{setBusy(false);}}
  async function chat(){setBusy(true);try{const c=await request<{id:string}>('/api/conversations',{method:'POST',body:JSON.stringify({listingId:id})});router.push(`/mesajlar/${c.id}`);}catch(e){setNotice(e instanceof Error?e.message:'Sohbet açılamadı.');setBusy(false);}}
   return (
@@ -210,12 +210,21 @@ export function ListingDetail({id}:{id:string}){
             </section>
             {!d.isOwner && (
               <section className="mt-8">
-                <Button variant="ghost" onClick={() => setReport(!report)}>
+                <Button
+                  variant="ghost"
+                  aria-expanded={report}
+                  aria-controls="listing-report-form"
+                  onClick={() => {
+                    setReportDone('');
+                    setReport(!report);
+                  }}
+                >
                   <Flag size={16} />
                   İlanı bildir
                 </Button>
                 {report && (
                   <form
+                    id="listing-report-form"
                     onSubmit={(e) => {
                       e.preventDefault();
                       const f = new FormData(e.currentTarget);
@@ -225,7 +234,7 @@ export function ListingDetail({id}:{id:string}){
                           body: JSON.stringify({ listingId: id, reason: f.get('reason') }),
                         });
                         setReport(false);
-                        setNotice('Bildirimin moderasyon ekibine iletildi.');
+                        setReportDone('Bildirimin moderasyon ekibine iletildi.');
                       });
                     }}
                     className="mt-3 max-w-xl space-y-3"
@@ -233,6 +242,7 @@ export function ListingDetail({id}:{id:string}){
                     <label className="block font-semibold">
                       Bildirim nedeni
                       <textarea
+                        autoFocus
                         required
                         minLength={10}
                         maxLength={1000}
@@ -244,6 +254,11 @@ export function ListingDetail({id}:{id:string}){
                       Bildirimi gönder
                     </Button>
                   </form>
+                )}
+                {reportDone && (
+                  <p role="status" className="mt-3 max-w-xl rounded-lg bg-[#eaf3cc] p-3 font-semibold text-[#233512]">
+                    {reportDone}
+                  </p>
                 )}
               </section>
             )}

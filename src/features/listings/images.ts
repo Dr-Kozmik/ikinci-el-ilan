@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { discardStoredListingImage, readStoredListingImage, storeListingImage } from '@/lib/storage';
 import {
   assertListingEditable,
@@ -18,6 +19,7 @@ import { prepareListingImage } from './image-processing';
 
 export async function uploadListingImage(actor: Actor, listingId: string, file: Blob): Promise<ListingImageDTO> {
   const id = marketplaceIdSchema.parse(listingId);
+  await enforceRateLimit(RATE_LIMITS.listingImage, actor.userId);
   const listing = await db.listing.findFirst({
     where: ownedListingWhere(actor, id),
     select: { status: true, _count: { select: { images: true } } },

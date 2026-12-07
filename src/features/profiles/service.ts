@@ -3,6 +3,7 @@ import { requireVerifiedIdentity } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { requireActor } from '@/lib/permissions';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { profileInput, profilePatch } from './contracts';
 
 const projection = { displayName: true, departmentId: true, department: { select: { name: true } },
@@ -41,6 +42,7 @@ export async function createProfile(input: unknown, headers?: Headers) {
 export async function updateProfile(input: unknown, headers?: Headers) {
   const { userId, universityId } = await requireActor(headers);
   const data = profilePatch.parse(input);
+  await enforceRateLimit(RATE_LIMITS.profileUpdate, userId);
   await validateDepartment(universityId, data.departmentId);
   return db.profile.update({ where: { userId, universityId, emailVerifiedAt: { not: null } }, data, select: projection });
 }

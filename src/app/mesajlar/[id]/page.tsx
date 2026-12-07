@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Chat } from '@/features/client/chat';
+import { requireCampusPage } from '@/lib/campus-page';
 
 export const metadata: Metadata = {
   title: 'Sohbet',
@@ -10,5 +11,7 @@ export default async function ConversationPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  return <Chat id={(await params).id} />;
+  const { id } = await params;
+  await requireCampusPage(`/mesajlar/${encodeURIComponent(id)}`);
+  return <Chat id={id} />;
 }

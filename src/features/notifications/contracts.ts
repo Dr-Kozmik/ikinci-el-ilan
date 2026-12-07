@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { NotificationType } from '@/generated/prisma/client';
 
 export const notificationIdSchema = z
   .string()
@@ -7,7 +6,9 @@ export const notificationIdSchema = z
   .max(128)
   .regex(/^[a-zA-Z0-9_-]+$/, 'Geçersiz bildirim kimliği.');
 
-export const notificationTypeSchema = z.enum(['MESSAGE', 'OFFER', 'SYSTEM']);
+export const NOTIFICATION_TYPES = ['MESSAGE', 'OFFER', 'SYSTEM', 'FORUM'] as const;
+export type NotificationTypeValue = (typeof NOTIFICATION_TYPES)[number];
+export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 
 export const listNotificationsSchema = z.strictObject({
   limit: z
@@ -33,7 +34,7 @@ export type ListNotificationsInput = z.input<typeof listNotificationsSchema>;
 
 export type NotificationDTO = {
   id: string;
-  type: NotificationType;
+  type: NotificationTypeValue;
   title: string;
   body: string;
   href: string;

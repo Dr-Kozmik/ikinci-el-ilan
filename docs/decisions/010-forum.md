@@ -1,0 +1,42 @@
+# ADR-010 — Campus forum as a module of the monolith
+Date: 2026-12-06. Status: proposed (owner decisions recorded below). Source: docs/AUDIT-2026-12.md section 4.
+
+## Context
+The pilot needs a community and Q&A space next to the listings. The product is campus classifieds, not
+e-commerce (ADR-002): the forum is not a sales channel. Only verified campus members may read or write, the same
+rule as listings (`requireActor`, tenant `universityId`). The platform already provides a durable event table,
+SSE, notifications and reports.
+
+## Options
+1. External forum software (Discourse, Flarum): separate login, separate moderation, second data store.
+2. Separate sub-application: duplicates auth, deployment and design system.
+3. Module inside the existing modular monolith (`src/features/forum`): reuses auth, tenant rules, notifications,
+   events, reports and audit.
+
+## Decision
+Option 3. Data: `ForumCategory`, `ForumTopic`, `ForumPost`, `ForumTopicFollow` (migration `20261206000100_forum_and_admin`),
+campus-scoped with composite FKs. Content is plain text only (no HTML, no auto-linking, no images, no mentions in V1).
+
+Behaviour decided here:
+- Read: verified campus members with a profile. HIDDEN/DELETED content renders a placeholder for everyone but moderators.
+- Write: topic 5/hour, reply 20/10 min plus 5 s minimum gap, edits 30/hour (`src/lib/rate-limit.ts`, durable buckets).
+  Authors may edit for 15 minutes (edited label); later edits answer 409. Authors soft-delete their own content;
+  moderators hide with a mandatory reason. Locked topics accept replies only from MODERATOR+.
+- **Blocking (owner decision):** content of users the viewer has blocked is hidden from the blocker only. Topics are
+  omitted from lists and search; a direct link or a reply shows a "blocked" placeholder (`ForumContentState = 'BLOCKED'`).
+  The blocked user's view is unchanged. This differs from listings, where a block only closes messages and offers (audit F-12).
+- Search: PostgreSQL `pg_trgm` on `kampus_fold(title|body)` (Turkish letter/case folding in SQL), GIN indexes in the migration.
+  Header search stays listing search; forum pages route the box to forum search.
+- Notifications: `NotificationType.FORUM` for replies to the topic author and followers (aggregated); moderation
+  actions notify the author with a SYSTEM notification. No new SSE event type.
+- Reports: `POST /api/reports` accepts `topicId` / `postId` (see ADR-011).
+- Out of scope V1: uploads, mentions, reactions, live replies, private messages, reputation, link previews, listing embeds.
+
+## Consequences
+Moderation workload and storage grow with usage; rate limits and reports are the first defence, `pg_trgm` keeps search
+usable at pilot scale. The forum prohibits sales, prices and contact details by rule text and reports, not by filtering.
+Hidden content stays in the database for audit. Ownership: Paket A contracts/schema, B forum code, C admin moderation UI.
+
+## Verification
+`tests/unit/forum-contracts.test.ts`, `tests/integration/schema-forum.test.ts` (constraints, cascade/restrict, trigram
+indexes and Turkish folding); service and e2e tests arrive with Paket B.

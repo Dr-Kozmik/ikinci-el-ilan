@@ -36,6 +36,10 @@ export const ownListingsSchema = paginationSchema.extend({
 
 export const maxListingImages = 6;
 export const maxListingImageBytes = 8 * 1024 * 1024;
+/** Single source for every "too large" answer (route body limit and image processing). */
+export const listingImageTooLargeMessage = 'Fotoğraf en fazla 8 MB olabilir.';
+/** Multipart framing allowance on top of the file itself for the request-body gate. */
+export const listingImageRequestOverheadBytes = 256 * 1024;
 export const listingImageTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
 export type CreateListingInput = z.input<typeof createListingSchema>;

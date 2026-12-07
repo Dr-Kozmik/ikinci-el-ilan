@@ -3,6 +3,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { db, lockListing } from '@/lib/db';
 import { AppError, assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import {
   assertNotBlocked,
   formatTryFromKurus,
@@ -96,6 +97,7 @@ export async function createOffer(
 ): Promise<OfferDTO> {
   const conversationId = realtimeIdSchema.parse(conversationIdInput);
   const parsed = createOfferSchema.parse(input);
+  await enforceRateLimit(RATE_LIMITS.offer, actor.userId);
 
   if (parsed.previousOfferId) {
     const previous = await db.offer.findFirst({
@@ -235,6 +237,7 @@ export async function counterOffer(
 ): Promise<OfferDTO> {
   const offerId = offerIdSchema.parse(offerIdInput);
   const { amountKurus, clientOfferId } = counterOfferSchema.parse(input);
+  await enforceRateLimit(RATE_LIMITS.offer, actor.userId);
 
   try {
     return await db.$transaction(async (tx) => {

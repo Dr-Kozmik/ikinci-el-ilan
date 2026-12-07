@@ -4,12 +4,16 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   checks:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -38,3 +42,38 @@ jobs:
           pnpm db:migrate
           pnpm test:integration
       - run: pnpm build
+
+  # Full Playwright suite (needs PostgreSQL, Mailpit and MinIO from compose.yaml). Nightly and on demand only,
+  # so pull requests stay fast (docs/AUDIT-2026-12.md F-32).
+  e2e:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.22.0"
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@10.32.1
+          pnpm install --frozen-lockfile
+          pnpm db:generate
+          pnpm exec playwright install --with-deps chromium
+      - name: Start services
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait postgres mailpit minio
+          docker compose up minio-init
+          docker compose exec -T postgres psql -U kampus -d postgres -c "CREATE DATABASE kampus_e2e OWNER kampus;"
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report

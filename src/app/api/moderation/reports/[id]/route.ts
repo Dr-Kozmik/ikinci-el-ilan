@@ -1,4 +1,5 @@
-import {api,checkOrigin,jsonBody} from '@/lib/http';
-import {requireActor} from '@/lib/permissions';
-import {reviewReport} from '@/features/moderation/service';
-export function POST(r:Request,c:{params:Promise<{id:string}>}){return api(async()=>{checkOrigin(r);return reviewReport(await requireActor(),(await c.params).id,await jsonBody(r));});}
+import { adminPost } from '@/features/admin/route';
+import { reviewReport } from '@/features/moderation/service';
+
+// Kept for existing clients; same behaviour as /api/admin/reports/[id].
+export const POST = adminPost<{ id: string }>('MODERATOR', (actor, body, { id }) => reviewReport(actor, id, body));

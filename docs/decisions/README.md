@@ -9,3 +9,7 @@ Status: baseline proposed unless user decision explicitly identified. Record dat
 - ADR-007 proposed: pnpm, strict TS, Vitest, Playwright and CI; version compatibility gate.
 - ADR-008 proposed: single campus/book MVP, multi-campus schema; additional categories gated.
 - [ADR-009 implementation baseline](009-implementation-baseline.md): exact package pins, local-only operation, migration authority and transactional invariants.
+- [ADR-010 campus forum](010-forum.md): forum as a module of the monolith; plain text, pg_trgm search, one-way block hiding, rate limits.
+- [ADR-011 admin role, audit log, reports](011-admin-roles-and-audit.md): `ADMIN` role, append-only `AuditLog`, generalized `Report` targets, demo seed guard, `promote-admin`.
+
+Note: ADR-001 to ADR-008 are one-line records only; their dates, options and consequences were never written down in separate files (audit F-26). They are listed unchanged and are not reconstructed here. ADR-009 and later use the full format.

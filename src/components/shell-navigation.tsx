@@ -1,19 +1,28 @@
 "use client";
 
-import { Bell, Compass, Heart, MessageCircle, Plus, UserRound } from "lucide-react";
+import { Bell, Compass, Heart, MessageCircle, MessagesSquare, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ButtonLink } from "./ui/button";
 
 const explore = { href: "/kesfet", label: "Keşfet", icon: Compass };
 const favorites = { href: "/kaydedilenler", label: "Favoriler", icon: Heart };
+const forum = { href: "/forum", label: "Forum", icon: MessagesSquare };
 const publish = { href: "/ilan/yeni", label: "İlan ver", icon: Plus };
 const messages = { href: "/mesajlar", label: "Mesajlar", icon: MessageCircle };
 const notifications = { href: "/bildirimler", label: "Bildirimler", icon: Bell };
 const profile = { href: "/profil", label: "Profil", icon: UserRound };
 
-const headerItems = [favorites, messages, notifications, profile];
-const mobileItems = [explore, favorites, publish, messages, profile];
+// Mobile: Forum takes the bottom-bar slot Favoriler had; favorites (heart) and notifications (bell) live in the
+// mobile header (globals.css hides the other header icons below 64rem). Desktop shows every icon in the header.
+const headerItems = [favorites, forum, messages, notifications, profile];
+const mobileItems = [explore, forum, publish, messages, profile];
+
+/** Exposed for tests: which destinations each bar offers, in order. */
+export const navigationHrefs = {
+  header: headerItems.map((item) => item.href),
+  mobile: mobileItems.map((item) => item.href),
+};
 
 export function HeaderNavigationLinks({ pathname }: { pathname?: string }) {
   return (

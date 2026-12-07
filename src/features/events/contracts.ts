@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { ListingStatus, NotificationType, OfferStatus } from '@/generated/prisma/client';
+import type { ListingStatus, OfferStatus } from '@/generated/prisma/client';
+import type { NotificationTypeValue } from '@/features/notifications/contracts';
 
 export const USER_EVENT_TYPES = [
   'message.created',
@@ -55,7 +56,8 @@ export type EventOfferPayloadDTO = {
 
 export type EventNotificationPayloadDTO = {
   id: string;
-  type: NotificationType;
+  /** Includes 'FORUM' (new forum replies); no new SSE event type is needed, `notification.created` carries it. */
+  type: NotificationTypeValue;
   title: string;
   body: string;
   href: string;

@@ -307,7 +307,7 @@ export function ProfileWorkspace({
             <Plus size={18} aria-hidden="true" />
             İlan ver
           </ButtonLink>
-          <ButtonLink href="/ilanlarim" variant="secondary">
+          <ButtonLink href="/profil/ilanlarim" variant="secondary">
             <ListChecks size={18} aria-hidden="true" />
             İlanlarım
           </ButtonLink>
@@ -353,9 +353,9 @@ export function ProfileWorkspace({
                 Herkese açık profilimi gör
               </ButtonLink>
               {isModerator && (
-                <ButtonLink href="/yonetim/raporlar" variant="forest">
+                <ButtonLink href="/yonetim" variant="forest">
                   <ShieldAlert size={17} aria-hidden="true" />
-                  Moderasyon raporları
+                  Yönetim paneli
                 </ButtonLink>
               )}
               <Button variant="ghost" onClick={handleSignOut} disabled={signingOut}>
@@ -437,7 +437,7 @@ export function ProfileWorkspace({
               </p>
             </div>
             <Link
-              href="/ilanlarim"
+              href="/profil/ilanlarim"
               className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--forest)] hover:underline"
             >
               Tüm ilanları yönet
@@ -482,7 +482,7 @@ export function ProfileWorkspace({
                 <p className="text-sm text-[var(--muted)]">
                   Rezervasyon, satış ve arşivleme işlemleri için ilan yönetimine geçebilirsin.
                 </p>
-                <ButtonLink href="/ilanlarim" variant="forest" size="sm">
+                <ButtonLink href="/profil/ilanlarim" variant="forest" size="sm">
                   İlan yönetimine git
                 </ButtonLink>
               </div>
@@ -626,7 +626,7 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
               <ButtonLink href="/profil" variant="secondary">
                 Profilimi düzenle
               </ButtonLink>
-              <ButtonLink href="/ilanlarim">İlanlarımı yönet</ButtonLink>
+              <ButtonLink href="/profil/ilanlarim">İlanlarımı yönet</ButtonLink>
             </>
           ) : (
             <Button

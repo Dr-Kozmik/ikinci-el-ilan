@@ -6,6 +6,7 @@ import { createNotificationRecord } from '@/features/notifications/service';
 import { db } from '@/lib/db';
 import { assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { discardStoredListingImage } from '@/lib/storage';
 import {
   assertListingEditable,
@@ -74,6 +75,7 @@ async function readDetail(tx: Prisma.TransactionClient, actor: Actor, id: string
 
 export async function createListing(actor: Actor, input: unknown): Promise<ListingDetailDTO> {
   const data = listingChanges(createListingSchema.parse(input));
+  await enforceRateLimit(RATE_LIMITS.listingCreate, actor.userId);
   return db.$transaction(async (tx) => {
     await assertCampusCourse(tx, actor, data.courseId);
     const listing = await tx.listing.create({

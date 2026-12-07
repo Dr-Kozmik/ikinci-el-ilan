@@ -246,3 +246,73 @@ test.describe('Responsive visual capture and layout invariants', () => {
     }
   });
 });
+
+test.describe('Mobile shell navigation (Forum tab, heart and bell in the header)', () => {
+  for (const width of [360, 390]) {
+    test(`${width}px: five bottom tabs with Forum, header heart and bell, 44px targets, no overflow`, async ({ browser }) => {
+      const { signInSynthetic } = await import('./helpers/session');
+      const context = await browser.newContext({
+        viewport: { width, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+        locale: 'tr-TR',
+      });
+      try {
+        await signInSynthetic(context);
+        const page = await context.newPage();
+        const consoleProblems: string[] = [];
+        page.on('console', (message) => {
+          if (message.type() === 'error') consoleProblems.push(message.text());
+        });
+        await page.goto('/kesfet');
+        const bottom = page.getByRole('navigation', { name: 'Ana menü' });
+        await expect(bottom).toBeVisible();
+        const tabs = bottom.getByRole('link');
+        await expect(tabs).toHaveText(['Keşfet', 'Forum', 'İlan ver', 'Mesajlar', 'Profil']);
+        await expect(bottom.getByRole('link', { name: 'Favoriler' })).toHaveCount(0);
+
+        const header = page.getByRole('navigation', { name: 'Hesap ve ilanlar' });
+        const heart = header.getByRole('link', { name: 'Favoriler' });
+        const bell = header.getByRole('link', { name: 'Bildirimler' });
+        await expect(heart).toBeVisible();
+        await expect(bell).toBeVisible();
+        await expect(header.getByRole('link', { name: 'Forum' })).toBeHidden();
+
+        await page.waitForLoadState('networkidle');
+        for (const target of [...(await tabs.all()), heart, bell]) {
+          await expect(target).toBeVisible();
+          const box = await target.boundingBox();
+          expect(box, 'target must be rendered').not.toBeNull();
+          expect(box!.height).toBeGreaterThanOrEqual(44);
+          expect(box!.width).toBeGreaterThanOrEqual(44);
+        }
+        await assertNoHorizontalOverflow(page, '/kesfet (shell)', width);
+        await mkdir(path.resolve(process.cwd(), 'docs/evidence'), { recursive: true });
+        await page.screenshot({ path: path.resolve(process.cwd(), `docs/evidence/shell-mobile-${width}.png`) });
+
+        await bottom.getByRole('link', { name: 'Forum' }).click();
+        await page.waitForURL(/\/forum/);
+        await assertNoHorizontalOverflow(page, '/forum (shell)', width);
+        expect(consoleProblems.filter((text) => /Content Security Policy|CSP/i.test(text))).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test('desktop header shows the Forum link', async ({ browser }) => {
+    const { signInSynthetic } = await import('./helpers/session');
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'tr-TR' });
+    try {
+      await signInSynthetic(context);
+      const page = await context.newPage();
+      await page.goto('/kesfet');
+      const header = page.getByRole('navigation', { name: 'Hesap ve ilanlar' });
+      await expect(header.getByRole('link', { name: 'Forum' })).toBeVisible();
+      await assertNoHorizontalOverflow(page, '/kesfet desktop', 1280);
+      await page.screenshot({ path: path.resolve(process.cwd(), 'docs/evidence/shell-desktop-1280.png') });
+    } finally {
+      await context.close();
+    }
+  });
+});
