@@ -8,6 +8,10 @@ if (!integrationUrl) {
 }
 // Ensure @/lib/db connects to the isolated integration database before importing services.
 process.env.DATABASE_URL = integrationUrl;
+// Services call enforceRateLimit, whose HMAC keys need a 32+ char secret (CI does not provide one).
+if ((process.env.BETTER_AUTH_SECRET ?? '').length < 32) {
+  process.env.BETTER_AUTH_SECRET = 'integration-test-secret-integration-test-secret';
+}
 
 const { db } = await import('@/lib/db');
 const { AppError } = await import('@/lib/errors');
