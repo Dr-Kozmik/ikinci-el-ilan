@@ -51,8 +51,9 @@ export const categorySelect = {
 } satisfies Prisma.ForumCategorySelect;
 export type ForumCategoryRow = Prisma.ForumCategoryGetPayload<{ select: typeof categorySelect }>;
 
-export function toAuthorDTO(author: ForumTopicRow['author']): ForumAuthorDTO {
-  return { id: author.id, displayName: author.profile?.displayName ?? 'Kampüs üyesi' };
+export function toAuthorDTO(author: ForumTopicRow['author'], viewer?: ForumViewer): ForumAuthorDTO {
+  const displayName = author.profile?.displayName ?? 'Kampüs üyesi';
+  return viewer?.guest ? { displayName } : { id: author.id, displayName };
 }
 
 export function toCategoryDTO(row: ForumCategoryRow, topicCount?: number): ForumCategoryDTO {
@@ -79,7 +80,7 @@ export function toTopicSummary(row: ForumTopicRow, viewer: ForumViewer): ForumTo
     pinned: row.pinned,
     locked: row.status === 'LOCKED',
     postCount: row.postCount,
-    author: canSee ? toAuthorDTO(row.author) : null,
+    author: canSee ? toAuthorDTO(row.author, viewer) : null,
     createdAt: row.createdAt.toISOString(),
     lastPostAt: row.lastPostAt.toISOString(),
   };
@@ -111,7 +112,7 @@ export function toPostDTO(
     topicId: row.topicId,
     body: canSee ? row.body : null,
     state,
-    author: canSee ? toAuthorDTO(row.author) : null,
+    author: canSee ? toAuthorDTO(row.author, viewer) : null,
     createdAt: row.createdAt.toISOString(),
     edited: row.editedAt !== null,
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,

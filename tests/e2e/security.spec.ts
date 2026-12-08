@@ -172,12 +172,23 @@ test.describe('Platform hardening (headers, redirects, crawlers)', () => {
 
   // The redirect is issued by the server component before any page content is rendered; because route-level
   // loading UI streams the response, it reaches the browser as a navigation rather than a bare 3xx status.
-  for (const path of ['/kesfet', '/kesfet?q=termo+2', '/kaydedilenler', '/ilan/yeni', '/mesajlar', '/bildirimler', '/ilan/abc123']) {
+  // /kesfet and /ilan/[id] are guest-readable since ADR-012 (see guest.spec.ts); every other member page still redirects.
+  for (const path of ['/kaydedilenler', '/ilan/yeni', '/ilan/abc123/duzenle', '/mesajlar', '/bildirimler', '/profil', '/profil/abc123']) {
     test(`guest lands on the login page with next= from ${path}`, async ({ page }) => {
       await page.goto(path);
       await page.waitForURL(/\/giris\?next=/);
       expect(new URL(page.url()).searchParams.get('next')).toBe(path);
       await expect(page.getByRole('heading', { name: 'Kampüse giriş' })).toBeVisible();
+    });
+  }
+
+  for (const path of ['/kesfet', '/kesfet?q=termo+2', '/ilan/abc123']) {
+    test(`guest is NOT redirected from ${path} (ADR-012 read access)`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      expect(new URL(page.url()).pathname).toBe(path.split('?')[0]);
+      expect(new URL(page.url()).pathname).not.toBe('/giris');
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     });
   }
 

@@ -189,6 +189,8 @@
 .forum-post__edited { font-style: italic; }
 .forum-empty-line { color: var(--muted); }
 
+.forum-guest-cta { display: flex; flex-wrap: wrap; gap: 8px; }
+.forum-header .forum-guest-cta { align-self: flex-start; }
 .forum-actions { display: grid; gap: 12px; }
 .forum-actions__row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 

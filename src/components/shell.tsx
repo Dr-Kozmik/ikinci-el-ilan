@@ -5,8 +5,18 @@ import { OfflineBanner } from "./offline-banner";
 import { SearchBox, SearchForm } from "./search-box";
 import { HeaderNavigation, HeaderNavigationLinks, MobileNavigation, MobileNavigationLinks } from "./shell-navigation";
 import { PageContainer } from "./ui/page-container";
+import { getViewerKind } from "@/lib/campus-page";
 
 export type ShellProps = { children: ReactNode };
+
+/** Server-resolved navigation: members get the full bars, signed-out visitors the public one (ADR-012). */
+async function ViewerHeaderNavigation() {
+  return <HeaderNavigation guest={(await getViewerKind()) === "guest"} />;
+}
+
+async function ViewerMobileNavigation() {
+  return <MobileNavigation guest={(await getViewerKind()) === "guest"} />;
+}
 
 export function Shell({ children }: ShellProps) {
   return (
@@ -25,14 +35,14 @@ export function Shell({ children }: ShellProps) {
             <SearchBox />
           </Suspense>
           <Suspense fallback={<HeaderNavigationLinks />}>
-            <HeaderNavigation />
+            <ViewerHeaderNavigation />
           </Suspense>
         </PageContainer>
       </header>
       <OfflineBanner />
       <main id="ana-icerik" tabIndex={-1} className="campus-main">{children}</main>
       <Suspense fallback={<MobileNavigationLinks />}>
-        <MobileNavigation />
+        <ViewerMobileNavigation />
       </Suspense>
     </div>
   );

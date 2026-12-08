@@ -3,11 +3,11 @@ import { MessageSquare, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ButtonLink, EmptyState, StatusBadge } from '@/components/ui';
-import { requireForumPageActor } from '@/features/forum/access';
-import { loadCategory } from '@/features/forum/page-data';
+import { getForumPageViewer, loadCategory } from '@/features/forum/page-data';
 import { listTopics } from '@/features/forum/service';
-import { Breadcrumb, ForumSearchForm, PageNav, TopicList } from '@/features/forum/ui';
+import { Breadcrumb, ForumSearchForm, GuestCta, PageNav, TopicList } from '@/features/forum/ui';
 import { AppError } from '@/lib/errors';
+import { isGuest } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,8 @@ function first(value: string | string[] | undefined): string | undefined {
 export default async function ForumCategoryPage({ params, searchParams }: Props) {
   const { kategori } = await params;
   const query = await searchParams;
-  const actor = await requireForumPageActor(`/forum/${kategori}`);
+  const actor = await getForumPageViewer();
+  const guest = isGuest(actor);
   const category = await loadCategory(kategori);
   if (!category) notFound();
   const sort = first(query.sirala) === 'yeni' ? 'new' : 'activity';
@@ -55,12 +56,15 @@ export default async function ForumCategoryPage({ params, searchParams }: Props)
           </h1>
           {category.description && <p className="forum-lead">{category.description}</p>}
         </div>
-        {!category.archived && (
-          <ButtonLink href={`/forum/yeni?kategori=${category.slug}`}>
-            <Plus size={20} aria-hidden="true" />
-            Yeni konu
-          </ButtonLink>
-        )}
+        {!category.archived &&
+          (guest ? (
+            <GuestCta path={`/forum/${category.slug}`} label="Konu açmak için giriş yap" />
+          ) : (
+            <ButtonLink href={`/forum/yeni?kategori=${category.slug}`}>
+              <Plus size={20} aria-hidden="true" />
+              Yeni konu
+            </ButtonLink>
+          ))}
       </header>
       <ForumSearchForm category={category.slug} />
       <nav aria-label="Sıralama" className="forum-tabs">
@@ -74,9 +78,9 @@ export default async function ForumCategoryPage({ params, searchParams }: Props)
       {page.items.length === 0 ? (
         <EmptyState
           title="Bu kategoride henüz konu yok"
-          description="İlk konuyu açarak sohbeti başlat."
+          description={guest ? 'Bu kategoride henüz paylaşılan bir konu yok.' : 'İlk konuyu açarak sohbeti başlat.'}
           icon={<MessageSquare />}
-          action={category.archived ? undefined : <ButtonLink href={`/forum/yeni?kategori=${category.slug}`}>Yeni konu aç</ButtonLink>}
+          action={category.archived || guest ? undefined : <ButtonLink href={`/forum/yeni?kategori=${category.slug}`}>Yeni konu aç</ButtonLink>}
         />
       ) : (
         <TopicList topics={page.items} label={`${category.name} konuları`} />

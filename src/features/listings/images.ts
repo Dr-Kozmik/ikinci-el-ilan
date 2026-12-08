@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
+import type { Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { discardStoredListingImage, readStoredListingImage, storeListingImage } from '@/lib/storage';
 import {
@@ -88,7 +89,7 @@ export async function deleteListingImage(actor: Actor, listingId: string, imageI
   await discardStoredListingImage(image.storageKey);
 }
 
-export async function getListingImage(actor: Actor, imageId: string) {
+export async function getListingImage(actor: Viewer, imageId: string) {
   const id = marketplaceIdSchema.parse(imageId);
   const image = await db.listingImage.findFirst({
     where: { id, listing: listingVisibleTo(actor) },

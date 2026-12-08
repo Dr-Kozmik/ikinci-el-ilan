@@ -13,7 +13,10 @@ import {
  */
 
 export type ForumViewer = {
-  userId: string;
+  /** null for a signed-out guest (ADR-012): matches no author, owns nothing. */
+  userId: string | null;
+  /** Read-only visitor: no capabilities, no follow state, no author ids in DTOs. */
+  guest?: boolean;
   moderator: boolean;
   /** Users the viewer has blocked (one-way: only the blocker is affected). */
   blockedIds: ReadonlySet<string>;
@@ -44,6 +47,7 @@ export function topicPermissions(
   viewer: ForumViewer,
   now: Date = new Date(),
 ): ForumTopicPermissionsDTO {
+  if (viewer.guest) return { edit: false, delete: false, reply: false, report: false, moderate: false };
   const own = topic.authorId === viewer.userId;
   const open = topic.status === 'OPEN';
   const locked = topic.status === 'LOCKED';
@@ -62,6 +66,7 @@ export function postPermissions(
   viewer: ForumViewer,
   now: Date = new Date(),
 ): ForumPostPermissionsDTO {
+  if (viewer.guest) return { edit: false, delete: false, report: false, moderate: false };
   const own = post.authorId === viewer.userId;
   const topicOpen = topicStatus === 'OPEN' || topicStatus === 'LOCKED';
   return {

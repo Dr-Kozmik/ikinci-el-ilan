@@ -32,6 +32,16 @@ Behaviour decided here:
 - Reports: `POST /api/reports` accepts `topicId` / `postId` (see ADR-011).
 - Out of scope V1: uploads, mentions, reactions, live replies, private messages, reputation, link previews, listing embeds.
 
+## Guest read (ADR-012)
+Amendment: signed-out visitors may browse the forum read-only. Home, categories, topic threads and search accept a
+`Viewer` (member `Actor` or `GuestViewer`, `src/lib/viewer.ts`). A guest sees the default campus' OPEN/LOCKED topics
+and VISIBLE replies, deleted topics that still have replies as "[silindi]", and HIDDEN content only as the neutral
+placeholder (never the body, reason or moderator); there is no block filtering. Guest DTOs carry no author ids,
+follow state or capabilities (`permissions` all false). GET API routes use `getOptionalViewer()` and charge the
+anonymous `RATE_LIMITS.guestRead` bucket per client IP (members are not charged); every non-GET route and
+`/forum/yeni` stay member-only (401 / redirect to `/giris?next=`). The UI replaces reply, "Yeni konu", follow,
+report, edit and delete controls with one call to action, "Cevap yazmak için giriş yap". Pages stay `noindex`.
+
 ## Consequences
 Moderation workload and storage grow with usage; rate limits and reports are the first defence, `pg_trgm` keeps search
 usable at pilot scale. The forum prohibits sales, prices and contact details by rule text and reports, not by filtering.

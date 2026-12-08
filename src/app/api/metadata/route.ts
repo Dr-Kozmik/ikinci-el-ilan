@@ -1,4 +1,4 @@
 import {api} from '@/lib/http';
-import {requireActor} from '@/lib/permissions';
+import {requireReadViewer} from '@/features/listings/guest-read';
 import {getListingMetadata} from '@/features/listings/service';
-export function GET(){return api(async()=>getListingMetadata(await requireActor()));}
+export function GET(r:Request){return api(async()=>getListingMetadata(await requireReadViewer(r)));}
