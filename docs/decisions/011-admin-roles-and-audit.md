@@ -11,8 +11,9 @@ actions were stored only when attached to a report.
 1. **Roles.** `UserRole` gains `ADMIN` (`USER < MODERATOR < ADMIN`; ADMIN is a superset). Helpers live in
    `src/lib/permissions.ts` (`isModerator`, `isAdmin`, `assertModerator`, `assertAdmin`, `requireModerator`, `requireAdmin`);
    feature code never compares `actor.role` with literals. Matrix (audit section 3.3): MODERATOR processes reports, hides/restores
-   content, locks/pins topics, reviews a reported conversation with a reason, bans for at most 7 days; ADMIN additionally bans
-   permanently, manages forum categories and roles, and sees full statistics and audit export. Nobody changes their own role,
+   content, locks/pins topics, renames and archives forum categories (any verified member may create one, ADR-010), reviews a
+   reported conversation with a reason, bans for at most 7 days; ADMIN additionally bans permanently, manages roles, and sees
+   full statistics and audit export. Nobody changes their own role,
    bans themselves or acts on an equal/higher role; the last ADMIN cannot be demoted. Every action is scoped by `universityId`.
 2. **First administrator.** Created only by an operator with `scripts/promote-admin.ts --email ... --apply` (dry run by default,
    writes an AuditLog row with `actorId = null`). Roles are never settable through profile input.

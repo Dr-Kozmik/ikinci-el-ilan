@@ -2,27 +2,20 @@ import { EmptyState, StatusBadge } from '@/components/ui';
 import { requireStaff } from '@/features/admin/access';
 import { CategoryRow, NewCategoryForm } from '@/features/admin/client/category-manager';
 import { listAdminForumCategories } from '@/features/admin/forum';
-import { AdminHeader, ForbiddenNotice } from '@/features/admin/ui';
+import { isAdmin } from '@/lib/permissions';
+import { AdminHeader } from '@/features/admin/ui';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Kategoriler | Yönetim' };
 
 export default async function CategoriesPage() {
-  const { actor, forbidden } = await requireStaff('/yonetim/kategoriler', 'ADMIN');
-  if (forbidden) {
-    return (
-      <>
-        <AdminHeader title="Forum kategorileri" />
-        <ForbiddenNotice needs="Kategori yönetimi yalnızca yönetici hesaplarına açıktır." />
-      </>
-    );
-  }
+  const { actor } = await requireStaff('/yonetim/kategoriler');
   const { items } = await listAdminForumCategories(actor);
   return (
     <>
-      <AdminHeader title="Forum kategorileri" description="Ekle, sırala, arşivle. Arşivlenen kategoriye yeni konu açılamaz." actions={<NewCategoryForm />} />
+      <AdminHeader title="Forum kategorileri" description="Üyeler kategori ekleyebilir; burada adı ve açıklamayı düzenleyebilir, uygunsuz kategorileri arşivleyebilirsin. Arşivlenen kategoriye yeni konu açılamaz, eski konular okunabilir kalır." actions={isAdmin(actor) ? <NewCategoryForm /> : undefined} />
       {items.length === 0 ? (
-        <EmptyState title="Kategori yok" description="İlk kategoriyi yukarıdan ekle." />
+        <EmptyState title="Kategori yok" description="Üyeler forumdan kategori ekleyebilir." />
       ) : (
         <table className="adm-table">
           <thead>

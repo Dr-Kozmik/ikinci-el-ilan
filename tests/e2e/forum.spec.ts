@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
+import { signInSynthetic } from './helpers/session';
 import { assertNoHorizontalOverflow, createTopicViaUi, FORUM_VIEWPORTS } from './helpers/forum';
 
 test.describe('Forum', () => {
@@ -36,7 +37,7 @@ test.describe('Forum', () => {
     await g.goto('/forum');
     await expect(g).toHaveURL(/\/forum$/);
     await expect(g.getByRole('heading', { level: 1, name: 'Forum' })).toBeVisible();
-    await expect(g.getByRole('link', { name: /Ders yardımı/ }).first()).toBeVisible();
+    await expect(g.getByRole('link', { name: /Ders Yardımı/ }).first()).toBeVisible();
     await expect(g.getByRole('link', { name: 'Konu açmak için giriş yap' })).toHaveAttribute('href', '/giris?next=%2Fforum');
     await expect(g.getByRole('link', { name: /^Yeni konu$/ })).toHaveCount(0);
     await g.screenshot({ path: testInfo.outputPath('guest-forum-home.png'), fullPage: true });
@@ -144,6 +145,91 @@ test.describe('Forum', () => {
     expect(dialogs).toEqual([]);
     await ctxA.close();
     await ctxB.close();
+  });
+  test('a member adds a category from /forum and opens a topic in it; guests see it without a create control', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const evidence = process.env.FORUM_EVIDENCE_DIR;
+    const unique = Date.now().toString(36);
+    const name = `Gönüllü Projeler ${unique}`;
+    const slug = `gonullu-projeler-${unique}`;
+    const ctx = await browser.newContext();
+    await signInSynthetic(ctx, { displayName: 'Kategori Üyesi' });
+    const m = await ctx.newPage();
+
+    await m.goto('/forum');
+    await expect(m.getByRole('heading', { level: 1, name: 'Forum' })).toBeVisible();
+    await m.getByRole('button', { name: 'Kategori ekle' }).click();
+    const group = m.getByRole('group', { name: 'Yeni kategori ekle' });
+    await expect(group).toBeVisible();
+
+    // Server and client validation errors are shown inline.
+    await group.getByLabel('Kategori adı').fill('http://kotu.example');
+    await group.getByRole('button', { name: 'Kategoriyi ekle' }).click();
+    await expect(group.getByRole('alert')).toContainText('bağlantı');
+    await group.getByLabel('Kategori adı').fill('Genel');
+    await group.getByRole('button', { name: 'Kategoriyi ekle' }).click();
+    await expect(group.getByRole('alert')).toContainText('zaten var');
+
+    if (evidence) {
+      for (const viewport of [{ width: 360, height: 800 }, { width: 1440, height: 900 }]) {
+        await m.setViewportSize(viewport);
+        await m.screenshot({ path: `${evidence}/forum-category-form-${viewport.width}.png`, fullPage: true });
+      }
+    }
+    await m.setViewportSize({ width: 1440, height: 900 });
+    await group.getByLabel('Kategori adı').fill(name);
+    await group.getByLabel('Açıklama (isteğe bağlı)').fill('Gönüllülük etkinlikleri ve projeleri.');
+    await group.getByRole('button', { name: 'Kategoriyi ekle' }).click();
+    await m.waitForURL(new RegExp(`/forum/${slug}$`));
+    await expect(m.getByRole('heading', { level: 1, name })).toBeVisible();
+
+    // A topic in the new category.
+    await m.getByRole('link', { name: /Yeni konu/ }).first().click();
+    await expect(m.getByLabel('Kategori', { exact: true })).toHaveValue(/.+/);
+    const title = `İlk konu ${unique}`;
+    await m.getByLabel('Başlık').fill(title);
+    await m.getByLabel('Konu metni').fill('Bu kategoride açılan ilk konu, gönüllü projeleri için.');
+    await m.getByRole('button', { name: 'Konuyu yayınla' }).click();
+    await m.waitForURL(/\/forum\/konu\/[^/]+$/);
+    await expect(m.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(m.getByText(name).first()).toBeVisible();
+
+    // Inline creation inside the new-topic form selects the new category automatically.
+    await m.goto('/forum/yeni');
+    await m.getByRole('button', { name: 'Yeni kategori ekle' }).click();
+    const inline = m.getByRole('group', { name: 'Yeni kategori ekle' });
+    await inline.getByLabel('Kategori adı').fill(`Satranç Kulübü ${unique}`);
+    await inline.getByRole('button', { name: 'Kategoriyi ekle' }).click();
+    await expect(m.getByRole('status').filter({ hasText: 'eklendi ve seçildi' })).toBeVisible();
+    await expect(m.locator('#topic-category option:checked')).toHaveText(`Satranç Kulübü ${unique}`);
+    if (evidence) {
+      await m.setViewportSize({ width: 360, height: 800 });
+      await m.screenshot({ path: `${evidence}/forum-category-new-topic-360.png`, fullPage: true });
+      await m.setViewportSize({ width: 1440, height: 900 });
+      await m.screenshot({ path: `${evidence}/forum-category-new-topic-1440.png`, fullPage: true });
+      await m.goto('/forum');
+      await m.screenshot({ path: `${evidence}/forum-category-home-member-1440.png`, fullPage: true });
+    }
+
+    // Guests see the category but no create control, only the sign-in call to action.
+    const guestCtx = await browser.newContext();
+    const g = await guestCtx.newPage();
+    await g.goto('/forum');
+    await expect(g.locator(`a.forum-category[href="/forum/${slug}"]`)).toBeVisible();
+    await expect(g.getByRole('button', { name: /Kategori ekle/ })).toHaveCount(0);
+    await expect(g.getByText('Yeni kategori ekle')).toHaveCount(0);
+    await expect(g.getByRole('link', { name: 'Konu açmak için giriş yap' })).toBeVisible();
+    const origin = new URL(g.url()).origin;
+    expect((await guestCtx.request.post('/api/forum/categories', { headers: { origin }, data: { name: 'Misafir' } })).status()).toBe(401);
+    if (evidence) {
+      for (const viewport of [{ width: 360, height: 800 }, { width: 1440, height: 900 }]) {
+        await g.setViewportSize(viewport);
+        await g.screenshot({ path: `${evidence}/forum-category-home-guest-${viewport.width}.png`, fullPage: true });
+      }
+    }
+    await assertNoHorizontalOverflow(g, '/forum guest');
+    await ctx.close();
+    await guestCtx.close();
   });
 });
 

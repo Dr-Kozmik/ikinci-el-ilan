@@ -93,15 +93,21 @@ test.describe('access control', () => {
     }
   });
 
-  test('a moderator reaches the queue but sees a forbidden state on admin-only pages', async ({ browser }) => {
+  test('a moderator reaches the queue and the category list but sees a forbidden state on admin-only pages', async ({ browser }) => {
     const context = await browser.newContext();
     await signIn(context, accounts.moderator);
     const page = await context.newPage();
     await page.goto('/yonetim/raporlar');
     await expect(page.getByRole('heading', { name: 'Raporlar' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Kategoriler' })).toHaveCount(0);
+    // Members add categories themselves, so moderators rename/archive them; adding via the admin form stays ADMIN-only.
+    await expect(page.getByRole('link', { name: 'Kategoriler' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Silme talepleri' })).toHaveCount(0);
     await page.goto('/yonetim/kategoriler');
+    await expect(page.getByRole('heading', { name: 'Forum kategorileri' })).toBeVisible();
+    await expect(page.getByText('Yeni kategori ekle')).toHaveCount(0);
+    await page.goto('/yonetim/silme-talepleri');
     await expect(page.getByText('Bu bölüm için yetkin yok')).toBeVisible();
+    expect((await context.request.get('/api/admin/forum/categories')).status()).toBe(200);
     expect((await context.request.get('/api/admin/deletion-requests')).status()).toBe(403);
     await context.close();
   });
@@ -144,6 +150,7 @@ test.describe('moderation workflow', () => {
     await expect(page.getByText('Açık silme talebi')).toBeVisible();
     await page.goto('/yonetim/kategoriler');
     await expect(page.getByRole('heading', { name: 'Forum kategorileri' })).toBeVisible();
+    await expect(page.getByText('Yeni kategori ekle')).toBeVisible();
     await page.goto('/yonetim/silme-talepleri');
     await expect(page.getByText('Hesabımı kapatmak istiyorum.').first()).toBeVisible();
     await context.close();

@@ -89,8 +89,8 @@ const rejects = (promise: Promise<unknown>, status: number, code?: string) =>
   expect(promise).rejects.toMatchObject({ status, ...(code ? { code } : {}) });
 
 describe('authorization matrix on /api/admin/**', () => {
-  const moderatorGets = ['admin/stats', 'admin/reports', 'admin/users', 'admin/listings', 'admin/audit', 'admin/forum/topics', 'moderation/reports'];
-  const adminGets = ['admin/deletion-requests', 'admin/forum/categories'];
+  const moderatorGets = ['admin/stats', 'admin/reports', 'admin/users', 'admin/listings', 'admin/audit', 'admin/forum/topics', 'admin/forum/categories', 'moderation/reports'];
+  const adminGets = ['admin/deletion-requests'];
 
   it.each(moderatorGets)('GET %s: anonymous 401, member 403, moderator 200, admin 200', async (route) => {
     expect(await call(route, 'GET', null)).toBe(401);
@@ -126,7 +126,7 @@ describe('authorization matrix on /api/admin/**', () => {
     ['admin/listings/[id]', 'MODERATOR', { id: 'x' }, { action: 'HIDE', reason: 'yeterince uzun gerekçe' }],
     ['admin/forum/topics/[id]', 'MODERATOR', { id: 'x' }, { action: 'hide', reason: 'yeterince uzun gerekçe' }],
     ['admin/forum/posts/[id]', 'MODERATOR', { id: 'x' }, { action: 'hide', reason: 'yeterince uzun gerekçe' }],
-    ['admin/forum/categories', 'ADMIN', {}, { action: 'archive', id: 'x', reason: 'yeterince uzun gerekçe' }],
+    ['admin/forum/categories', 'MODERATOR', {}, { action: 'archive', id: 'x', reason: 'yeterince uzun gerekçe' }],
     ['admin/deletion-requests/[id]', 'ADMIN', { id: 'x' }, { decision: 'DONE', note: 'yeterince uzun not' }],
   ] as const)('POST %s enforces %s before touching data', async (route, min, params, body) => {
     const opts = { params: params as Record<string, string>, body };
@@ -270,9 +270,13 @@ describe('reports: creation, dedupe and workflow', () => {
     await svc.forum.moderateForumTopic(people.moderator.actor, topic.id, { action: 'lock', reason: 'Tartışma uzadı, kilitleniyor.' });
     expect((await db.forumTopic.findUniqueOrThrow({ where: { id: topic.id } })).status).toBe('LOCKED');
     await rejects(svc.forum.moderateForumTopic(people.member.actor, topic.id, { action: 'unlock', reason: 'Üye kilit açamaz bu konuda.' }), 403);
-    await rejects(svc.forum.manageForumCategory(people.moderator.actor, { action: 'archive', id: category.id, reason: 'Moderatör kategori yönetemez.' }), 403);
-    await svc.forum.manageForumCategory(people.admin.actor, { action: 'archive', id: category.id, reason: 'Kategori artık kullanılmıyor.' });
+    // Members create categories themselves, so moderators archive/rename them; creating through the admin API stays ADMIN-only.
+    await rejects(svc.forum.manageForumCategory(people.member.actor, { action: 'archive', id: category.id, reason: 'Üye kategori yönetemez.' }), 403);
+    await rejects(svc.forum.manageForumCategory(people.moderator.actor, { action: 'create', slug: `mod-${f.run}`, name: 'Moderatör kategorisi', reason: 'Moderatör kategori ekleyemez.' }), 403);
+    await svc.forum.manageForumCategory(people.moderator.actor, { action: 'archive', id: category.id, reason: 'Kategori artık kullanılmıyor.' });
     expect((await db.forumCategory.findUniqueOrThrow({ where: { id: category.id } })).archivedAt).not.toBeNull();
+    await svc.forum.manageForumCategory(people.admin.actor, { action: 'unarchive', id: category.id, reason: 'Kategori yeniden kullanılacak.' });
+    expect((await db.forumCategory.findUniqueOrThrow({ where: { id: category.id } })).archivedAt).toBeNull();
   });
 });
 

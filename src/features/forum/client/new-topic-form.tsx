@@ -5,9 +5,13 @@ import { useState, type FormEvent } from 'react';
 import { ClientError, request } from '@/features/client/api';
 import { FORUM_LIMITS, type ForumCategoryDTO, type ForumTopicDTO } from '../contracts';
 import { mentionsContactDetails } from '../policy';
+import { CategoryForm } from './category-form';
 
-export function NewTopicForm({ categories, initialCategoryId }: { categories: ForumCategoryDTO[]; initialCategoryId?: string }) {
+export function NewTopicForm({ categories: initialCategories, initialCategoryId }: { categories: ForumCategoryDTO[]; initialCategoryId?: string }) {
   const router = useRouter();
+  const [categories, setCategories] = useState(initialCategories);
+  const [adding, setAdding] = useState(initialCategories.length === 0);
+  const [createdName, setCreatedName] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState(initialCategoryId ?? categories[0]?.id ?? '');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -47,13 +51,43 @@ export function NewTopicForm({ categories, initialCategoryId }: { categories: Fo
         <label htmlFor="topic-category" className="campus-field__label">
           Kategori
         </label>
-        <select id="topic-category" className="campus-input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
+        {categories.length > 0 && (
+          <select id="topic-category" className="campus-input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {categories.length === 0 && (
+          <p className="forum-note">Forumda henüz kategori yok. Konu açmak için önce bir kategori ekle; diğer üyeler de kullanabilir.</p>
+        )}
+        {createdName && !adding && (
+          <p role="status" className="forum-note forum-note--ok">
+            “{createdName}” kategorisi eklendi ve seçildi.
+          </p>
+        )}
+        {adding ? (
+          <div className="forum-category-add__panel">
+            <CategoryForm
+              onCancel={categories.length > 0 ? () => setAdding(false) : undefined}
+              onCreated={(category) => {
+                setCategories((current) => [...current, category]);
+                setCategoryId(category.id);
+                setCreatedName(category.name);
+                setAdding(false);
+              }}
+            />
+          </div>
+        ) : (
+          <p className="forum-category-add__prompt">
+            Aradığın kategori yok mu?{' '}
+            <button type="button" className="forum-link-button" onClick={() => setAdding(true)}>
+              Yeni kategori ekle
+            </button>
+          </p>
+        )}
       </div>
       <div className="campus-field">
         <label htmlFor="topic-title" className="campus-field__label">

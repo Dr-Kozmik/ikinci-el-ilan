@@ -49,6 +49,7 @@ export type RateLimiter = {
 /** Quotas from the audit report. D wires the marketplace ones, B the forum ones. */
 export const RATE_LIMITS = {
   forumTopicCreate: { purpose: 'forum:topic', limit: 5, windowSeconds: 3600, message: 'Bu saat için konu açma sınırına ulaştın. Daha sonra tekrar dene.' },
+  forumCategoryCreate: { purpose: 'forum:category', limit: 3, windowSeconds: 86_400, message: 'Bugün için kategori ekleme sınırına ulaştın (günde en fazla 3). Yarın tekrar dene.' },
   forumPostCreate: { purpose: 'forum:post', limit: 20, windowSeconds: 600, message: 'Çok hızlı yanıt veriyorsun. Biraz bekleyip tekrar dene.' },
   forumPostInterval: { purpose: 'forum:post-interval', limit: 1, windowSeconds: 5, message: 'Yanıtlar arasında birkaç saniye bekle.' },
   forumEdit: { purpose: 'forum:edit', limit: 30, windowSeconds: 3600, message: 'Çok fazla düzenleme yaptın. Daha sonra tekrar dene.' },
