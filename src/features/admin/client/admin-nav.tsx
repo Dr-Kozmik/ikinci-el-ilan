@@ -10,7 +10,7 @@ const ITEMS = [
   { href: '/yonetim/ilanlar', label: 'İlanlar', icon: LayoutList },
   { href: '/yonetim/kullanicilar', label: 'Kullanıcılar', icon: Users },
   { href: '/yonetim/forum', label: 'Forum', icon: MessageSquare },
-  { href: '/yonetim/kategoriler', label: 'Kategoriler', icon: Tags, admin: true },
+  { href: '/yonetim/kategoriler', label: 'Kategoriler', icon: Tags },
   { href: '/yonetim/denetim', label: 'Denetim günlüğü', icon: FileClock },
   { href: '/yonetim/silme-talepleri', label: 'Silme talepleri', icon: Inbox, admin: true },
 ] as const;

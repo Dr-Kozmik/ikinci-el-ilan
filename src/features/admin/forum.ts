@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
-import { assertAdmin, assertModerator, type Actor } from '@/lib/permissions';
+import { assertModerator, type Actor } from '@/lib/permissions';
 import {
   FORUM_POST_STATUSES,
   FORUM_TOPIC_STATUSES,
@@ -176,7 +176,7 @@ export type AdminForumCategoryDTO = {
 };
 
 export async function listAdminForumCategories(actor: Actor): Promise<{ items: AdminForumCategoryDTO[] }> {
-  assertAdmin(actor);
+  assertModerator(actor);
   const rows = await db.forumCategory.findMany({
     where: { universityId: actor.universityId } satisfies Prisma.ForumCategoryWhereInput,
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
@@ -236,7 +236,8 @@ export async function moderateForumPost(actor: Actor, postId: string, input: unk
   return body.action === 'hide' ? hidePost(actor, id, { reason: body.reason }) : restorePost(actor, id, { reason: body.reason });
 }
 
+/** MODERATOR+ for update/archive/unarchive; `create` is ADMIN only (checked in manageCategory). */
 export async function manageForumCategory(actor: Actor, input: unknown): Promise<ForumModerationResultDTO> {
-  assertAdmin(actor);
+  assertModerator(actor);
   return manageCategory(actor, manageCategorySchema.parse(input) as z.input<typeof manageCategorySchema>);
 }

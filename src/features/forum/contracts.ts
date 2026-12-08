@@ -18,6 +18,12 @@ export const FORUM_LIMITS = {
   editWindowMinutes: 15,
   categoryNameMax: 60,
   categoryDescriptionMax: 280,
+  /** Member-created categories (createCategory): stricter than the admin limits above. */
+  memberCategoryNameMin: 2,
+  memberCategoryNameMax: 40,
+  memberCategoryDescriptionMax: 140,
+  /** Active (not archived) categories per campus; createCategory answers 409 CATEGORY_LIMIT_REACHED beyond it. */
+  maxActiveCategories: 60,
   pageDefault: 20,
   pageMax: 50,
   moderationReasonMin: 10,
@@ -56,6 +62,86 @@ export const forumSlugSchema = z
   .max(60)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Geçersiz kategori adresi.');
 
+/** Slugs that would be shadowed by static routes under /forum (or are reserved for them). */
+export const RESERVED_CATEGORY_SLUGS = ['konu', 'yeni', 'ara', 'kategori'] as const;
+
+/**
+ * Turkish-aware fold used for duplicate detection and slugs: ı/İ/I -> i, ş -> s, ğ -> g, ü -> u, ö -> o, ç -> c,
+ * lower-cased, other diacritics stripped, whitespace collapsed. "Ders Yardımı" and "ders yardimi" fold equal.
+ */
+export function foldForumText(value: string): string {
+  return value
+    .normalize('NFC')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/ş/g, 's')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/[’‘`´]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Slug base for a category name: folded, `&`/other symbols dropped, hyphen separated, <= 60 chars, never reserved. */
+export function slugifyForumCategoryName(name: string, maxLength = 60): string {
+  const slug = foldForumText(name)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLength)
+    .replace(/-+$/g, '');
+  return slug;
+}
+
+/** Candidate slug `n` (1 = plain, 2.. = numeric suffix). Reserved slugs are skipped by the caller via `isReservedCategorySlug`. */
+export function categorySlugCandidate(base: string, attempt: number): string {
+  if (attempt <= 1) return base;
+  const suffix = `-${attempt}`;
+  return `${base.slice(0, 60 - suffix.length).replace(/-+$/g, '')}${suffix}`;
+}
+
+export function isReservedCategorySlug(slug: string): boolean {
+  return (RESERVED_CATEGORY_SLUGS as readonly string[]).includes(slug);
+}
+
+const CATEGORY_NAME_CHARS = /^[\p{L}\p{N}][\p{L}\p{N} &'’-]*$/u;
+const LINK_LIKE = /https?|www|@|:\/\/|\.(com|net|org|edu|tr)\b/i;
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF]/;
+
+/** Member-made category name: 2-40 chars, letters/digits/space and `& - '` only, no links, mentions or control characters. */
+export const forumCategoryNameSchema = z
+  .string()
+  .transform((value) => value.normalize('NFC').replace(/\s+/g, ' ').trim())
+  .pipe(
+    z
+      .string()
+      .min(FORUM_LIMITS.memberCategoryNameMin, 'Kategori adı en az 2 karakter olmalı.')
+      .max(FORUM_LIMITS.memberCategoryNameMax, `Kategori adı en fazla ${FORUM_LIMITS.memberCategoryNameMax} karakter olabilir.`)
+      .refine((value) => !CONTROL_CHARS.test(value), 'Kategori adında geçersiz karakter var.')
+      .refine((value) => !LINK_LIKE.test(value), 'Kategori adında bağlantı veya @ kullanılamaz.')
+      .refine(
+        (value) => CATEGORY_NAME_CHARS.test(value),
+        "Kategori adında yalnızca harf, rakam, boşluk ve & - ' kullanabilirsin.",
+      )
+      .refine((value) => slugifyForumCategoryName(value).length >= 2, 'Kategori adı en az 2 harf veya rakam içermeli.'),
+  );
+
+export const forumCategoryDescriptionSchema = z
+  .string()
+  .transform((value) => value.normalize('NFC').replace(/\s+/g, ' ').trim())
+  .pipe(
+    z
+      .string()
+      .max(FORUM_LIMITS.memberCategoryDescriptionMax, `Açıklama en fazla ${FORUM_LIMITS.memberCategoryDescriptionMax} karakter olabilir.`)
+      .refine((value) => !CONTROL_CHARS.test(value), 'Açıklamada geçersiz karakter var.')
+      .refine((value) => !LINK_LIKE.test(value), 'Açıklamada bağlantı veya @ kullanılamaz.'),
+  );
+
 const plain = (min: number, max: number, minMessage: string) =>
   z
     .string()
@@ -90,6 +176,12 @@ export const updateTopicSchema = z
     message: 'Değiştirilecek bir alan gönder.',
   });
 export type UpdateTopicInput = z.input<typeof updateTopicSchema>;
+
+export const createCategorySchema = z.strictObject({
+  name: forumCategoryNameSchema,
+  description: forumCategoryDescriptionSchema.optional().default(''),
+});
+export type CreateCategoryInput = z.input<typeof createCategorySchema>;
 
 export const createPostSchema = z.strictObject({ body: forumPostBodySchema });
 export type CreatePostInput = z.input<typeof createPostSchema>;
@@ -129,7 +221,7 @@ export const pinTopicSchema = z.strictObject({ pinned: z.boolean(), reason: foru
 export const moderationReasonSchema = z.strictObject({ reason: forumModerationReasonSchema });
 export type ModerationReasonInput = z.input<typeof moderationReasonSchema>;
 
-/** ADMIN-only category management (see manageCategory in ./moderation.ts). */
+/** Category management (see manageCategory in ./moderation.ts): create is ADMIN-only, update/archive/unarchive MODERATOR+. Members use createCategory. */
 export const manageCategorySchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('create'),

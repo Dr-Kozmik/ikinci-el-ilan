@@ -6,17 +6,24 @@ import { AppError } from '@/lib/errors';
 import { isModerator, type Actor } from '@/lib/permissions';
 import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { writeAudit } from '@/lib/audit';
 import { forumViewer, visibleTopicWhere } from './access';
 import {
   FORUM_LIMITS,
+  categorySlugCandidate,
+  createCategorySchema,
   createPostSchema,
   createTopicSchema,
   forumIdSchema,
+  foldForumText,
   forumSlugSchema,
+  isReservedCategorySlug,
   listPostsQuerySchema,
+  slugifyForumCategoryName,
   listTopicsQuerySchema,
   updatePostSchema,
   updateTopicSchema,
+  type CreateCategoryInput,
   type CreatePostInput,
   type CreateTopicInput,
   type ForumCategoryDTO,
@@ -83,6 +90,86 @@ export async function getCategoryBySlug(actor: Viewer, slug: string): Promise<Fo
   });
   if (!row) throw notFound('category');
   return toCategoryDTO(row);
+}
+
+type CategoryClient = Pick<Prisma.TransactionClient, 'forumCategory'>;
+
+/** Duplicate (by folded name, archived ones included) and active-count checks shared by the pre-check and the transaction. */
+async function assertCategoryAvailable(client: CategoryClient, universityId: string, name: string) {
+  const rows = await client.forumCategory.findMany({
+    where: { universityId },
+    select: { name: true, slug: true, archivedAt: true },
+  });
+  const folded = foldForumText(name);
+  const same = rows.find((row) => foldForumText(row.name) === folded);
+  if (same) {
+    throw new AppError(
+      'CATEGORY_EXISTS',
+      same.archivedAt
+        ? `“${same.name}” kategorisi zaten var ama arşivlenmiş. Yöneticilere ulaşabilirsin.`
+        : `“${same.name}” kategorisi zaten var. Konu açarken onu seçebilirsin.`,
+      409,
+    );
+  }
+  if (rows.filter((row) => row.archivedAt === null).length >= FORUM_LIMITS.maxActiveCategories) {
+    throw new AppError(
+      'CATEGORY_LIMIT_REACHED',
+      `Kampüste en fazla ${FORUM_LIMITS.maxActiveCategories} aktif kategori olabilir. Mevcut bir kategoriyi kullan.`,
+      409,
+    );
+  }
+  return new Set(rows.map((row) => row.slug));
+}
+
+/**
+ * A verified member adds a category (docs/decisions/010-forum.md, "Member-created categories"). The slug is generated
+ * server-side (Turkish fold, never reserved, numeric suffix on collision). Limits: 3 per user per 24 h, 60 active
+ * categories per campus, no duplicate by folded name. Appended after the last category; audit CREATE_CATEGORY.
+ */
+export async function createCategory(actor: Actor, rawInput: CreateCategoryInput): Promise<ForumCategoryDTO> {
+  const input = createCategorySchema.parse(rawInput);
+  // Cheap read-only checks first so a duplicate or a full campus does not use up the member's daily quota.
+  await assertCategoryAvailable(db, actor.universityId, input.name);
+  await enforceRateLimit(RATE_LIMITS.forumCategoryCreate, actor.userId);
+  const base = slugifyForumCategoryName(input.name, 50);
+  try {
+    return await db.$transaction(async (tx) => {
+      // One creator at a time per campus keeps the duplicate, cap and slug checks race free.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`forum-category:${actor.universityId}`}))`;
+      const taken = await assertCategoryAvailable(tx, actor.universityId, input.name);
+      let slug = base;
+      for (let attempt = 1; ; attempt += 1) {
+        slug = categorySlugCandidate(base, attempt);
+        if (!taken.has(slug) && !isReservedCategorySlug(slug)) break;
+        if (attempt > 200) throw new AppError('SLUG_TAKEN', 'Kategori adresi üretilemedi. Başka bir ad dene.', 409);
+      }
+      const last = await tx.forumCategory.aggregate({ where: { universityId: actor.universityId }, _max: { sortOrder: true } });
+      const row = await tx.forumCategory.create({
+        data: {
+          universityId: actor.universityId,
+          slug,
+          name: input.name,
+          description: input.description,
+          sortOrder: (last._max.sortOrder ?? 0) + 1,
+        },
+        select: categorySelect,
+      });
+      await writeAudit(tx, {
+        universityId: actor.universityId,
+        actorId: actor.userId,
+        action: 'CREATE_CATEGORY',
+        targetType: 'FORUM_CATEGORY',
+        targetId: row.id,
+        meta: { slug: row.slug, name: row.name },
+      });
+      return toCategoryDTO(row, 0);
+    });
+  } catch (error) {
+    if (typeof error === 'object' && error && 'code' in error && (error as { code: unknown }).code === 'P2002') {
+      throw new AppError('SLUG_TAKEN', 'Bu kategori adresi az önce alındı. Tekrar dene.', 409);
+    }
+    throw error;
+  }
 }
 
 // ---- Topics --------------------------------------------------------------------------------------

@@ -104,7 +104,7 @@ The script starts a fresh network-disabled PostgreSQL container with temporary s
 
 ## First administrator and campus bootstrap (production)
 
-Releases never seed demo data. The Coolify `migrate` service runs `pnpm db:migrate` and `pnpm exec tsx prisma/bootstrap-campus.ts` (idempotent: campus row, allowed e-mail domain, department/course catalogue, no accounts). Create the first administrator once, after that person has signed in with the e-mail OTP and completed the profile:
+Releases never seed demo data. The Coolify `migrate` service runs `pnpm db:migrate` and `pnpm exec tsx prisma/bootstrap-campus.ts` (idempotent: campus row, allowed e-mail domain, department/course catalogue, no accounts). It also creates the six starter forum categories (`genel`, `ders-yardimi`, `kampus-yasami`, `kitap-ve-notlar`, `staj-ve-kariyer`, `oneri-ve-geri-bildirim`) so the forum is never empty: only the ones whose slug (or same name) is missing, existing categories, admin renames and archives are never changed. Verified members add further categories themselves (3 per 24 h, 60 active per campus); moderators rename or archive them in `/yonetim/kategoriler`. Create the first administrator once, after that person has signed in with the e-mail OTP and completed the profile:
 
 ```bash
 # dry run (default) prints the change; --apply performs it and writes an AuditLog row

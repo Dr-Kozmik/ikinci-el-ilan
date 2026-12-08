@@ -4,6 +4,7 @@ import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { getForumPageViewer } from '@/features/forum/page-data';
 import { isGuest } from '@/lib/viewer';
 import { listCategories, listTopics } from '@/features/forum/service';
+import { CategoryCreator } from '@/features/forum/client/category-form';
 import { ForumSearchForm, GuestCta, TopicList } from '@/features/forum/ui';
 
 export const dynamic = 'force-dynamic';
@@ -34,11 +35,23 @@ export default async function ForumHomePage() {
       <ForumSearchForm />
 
       <section aria-labelledby="forum-categories">
-        <h2 id="forum-categories" className="forum-section-title">
-          Kategoriler
-        </h2>
+        <div className="forum-section-head">
+          <h2 id="forum-categories" className="forum-section-title">
+            Kategoriler
+          </h2>
+          {!guest && categories.items.length > 0 && <CategoryCreator />}
+        </div>
         {categories.items.length === 0 ? (
-          <EmptyState title="Henüz kategori yok" description="Yöneticiler kategorileri ekledikçe burada görünecek." icon={<MessageSquare />} />
+          <EmptyState
+            title="Henüz kategori yok"
+            description={
+              guest
+                ? 'Üyeler kategori ekledikçe burada görünecek.'
+                : 'Forum kategorilerle çalışır ve herkes kategori ekleyebilir. İlk kategoriyi sen ekle, ardından konunu aç.'
+            }
+            icon={<MessageSquare />}
+            action={guest ? undefined : <CategoryCreator defaultOpen />}
+          />
         ) : (
           <ul className="forum-category-grid">
             {categories.items.map((category) => (

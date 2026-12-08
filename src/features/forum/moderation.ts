@@ -5,7 +5,9 @@ import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { assertAdmin, assertModerator, type Actor } from '@/lib/permissions';
 import {
+  RESERVED_CATEGORY_SLUGS,
   forumIdSchema,
+  isReservedCategorySlug,
   manageCategorySchema,
   moderationReasonSchema,
   pinTopicSchema,
@@ -340,14 +342,19 @@ export async function restorePost(
   );
 }
 
-/** Slugs that would be shadowed by the static routes /forum/konu, /forum/yeni and /forum/ara. */
-export const RESERVED_CATEGORY_SLUGS = ['konu', 'yeni', 'ara'] as const;
+export { RESERVED_CATEGORY_SLUGS };
 
-/** Create/update/archive/unarchive a category (`manageCategorySchema`). Audit MANAGE_CATEGORY. ADMIN only. */
+/**
+ * Create/update/archive/unarchive a category (`manageCategorySchema`). Audit MANAGE_CATEGORY.
+ * update/archive/unarchive: MODERATOR+ (members create categories themselves via `createCategory`, so moderators
+ * rename and archive them). Admin `create` (explicit slug/sortOrder) stays ADMIN only.
+ * Archiving keeps the category and its topics readable; only new topics are refused (createTopic: CATEGORY_ARCHIVED).
+ */
 export async function manageCategory(actor: Actor, input: ManageCategoryInput): Promise<ForumModerationResultDTO> {
-  assertAdmin(actor);
+  assertModerator(actor);
   const data = manageCategorySchema.parse(input);
-  if (data.action === 'create' && (RESERVED_CATEGORY_SLUGS as readonly string[]).includes(data.slug)) {
+  if (data.action === 'create') assertAdmin(actor);
+  if (data.action === 'create' && isReservedCategorySlug(data.slug)) {
     throw new AppError('SLUG_RESERVED', 'Bu kategori adresi kullanılamaz.', 409);
   }
   try {

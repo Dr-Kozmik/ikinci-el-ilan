@@ -145,9 +145,15 @@ describe('forum moderation role checks (no database is reached)', () => {
     for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
   });
 
-  it('keeps category management ADMIN-only even for moderators', async () => {
-    await expect(moderation.manageCategory(moderator, { action: 'archive', id: 'c', ...reason })).rejects.toMatchObject({
+  it('lets moderators past the gate for update/archive/unarchive but keeps admin create ADMIN-only', async () => {
+    // The gate passes: a fake id then fails on the database/lookup, never with FORBIDDEN.
+    await expect(moderation.manageCategory(moderator, { action: 'create', slug: 'yeni-kat', name: 'Yeni', ...reason })).rejects.toMatchObject({
       code: 'FORBIDDEN',
+      status: 403,
     });
+    for (const action of ['archive', 'unarchive'] as const) {
+      const outcome = await moderation.manageCategory(moderator, { action, id: 'c', ...reason }).catch((e: { code?: string }) => e.code ?? 'other');
+      expect(outcome).not.toBe('FORBIDDEN');
+    }
   });
 });

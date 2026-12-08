@@ -1,22 +1,17 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { ensureStarterForumCategories, STARTER_FORUM_CATEGORIES } from './forum-starter';
 import { assertDemoSeedAllowed } from './seed-guard';
 
 /**
- * Forum seed: categories for the pilot campus (idempotent). Loaded by prisma/seed.ts after the campus
+ * Forum seed: the starter categories of prisma/forum-starter.ts (shared with the release bootstrap; idempotent, existing rows untouched). Loaded by prisma/seed.ts after the campus
  * exists, and runnable on its own: `pnpm exec tsx prisma/seed-forum.ts` (same ALLOW_DEMO_SEED guard).
  *
  * Sample topics and replies are authored by the `demo.*` accounts created by prisma/seed.ts and use fixed ids,
  * so re-running is idempotent. Topics are skipped when the demo accounts do not exist.
  */
-export const FORUM_SEED_CATEGORIES = [
-  { slug: 'genel', name: 'Genel', description: 'Kampüsle ilgili her konu için genel sohbet alanı.', sortOrder: 10 },
-  { slug: 'ders-yardimi', name: 'Ders yardımı', description: 'Ders, ödev ve sınav hazırlığı soruları.', sortOrder: 20 },
-  { slug: 'kampus-yasami', name: 'Kampüs yaşamı', description: 'Etkinlikler, kulüpler, yemekhane ve ulaşım.', sortOrder: 30 },
-  { slug: 'kitap-ve-kaynak', name: 'Kitap ve kaynak', description: 'Ders kitabı ve kaynak önerileri. Satış ilanları için İlanlar bölümünü kullan.', sortOrder: 40 },
-  { slug: 'duyurular', name: 'Duyurular', description: 'Kampüs topluluğu için genel duyurular.', sortOrder: 50 },
-] as const;
+export const FORUM_SEED_CATEGORIES = STARTER_FORUM_CATEGORIES;
 
 const DEMO_AUTHORS = ['ayse', 'mehmet', 'zeynep', 'can', 'admin'] as const;
 
@@ -71,13 +66,7 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) }
 try {
   const university = await db.university.findUnique({ where: { slug: 'akdeniz' }, select: { id: true } });
   if (!university) throw new Error('Run prisma/seed.ts first: the "akdeniz" campus does not exist.');
-  for (const category of FORUM_SEED_CATEGORIES) {
-    await db.forumCategory.upsert({
-      where: { universityId_slug: { universityId: university.id, slug: category.slug } },
-      create: { universityId: university.id, ...category },
-      update: {},
-    });
-  }
+  await db.$transaction((tx) => ensureStarterForumCategories(tx, university.id));
   const authors = new Map(
     (
       await db.user.findMany({
