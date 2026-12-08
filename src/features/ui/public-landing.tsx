@@ -4,7 +4,7 @@ import { ListingGrid, ListingPreviewCard, type ListingCardDTO } from "../../comp
 import { ButtonLink, PageContainer } from "../../components/ui";
 
 export type PublicLandingProps = {
-  /** Use public synthetic samples here. Campus member data belongs on authenticated pages. */
+  /** Illustrative sample cards for the landing page; the real campus listings live on /kesfet (guest-readable, ADR-012). */
   listings?: readonly ListingCardDTO[];
   /** Optional approved public photo. The hero uses a CSS illustration when omitted. */
   heroImageUrl?: string;
@@ -68,7 +68,7 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
           <span className="campus-landing-shortcut__icon"><GraduationCap size={23} aria-hidden="true" /></span>
           <span>
             <strong>Öğrenci e-postasıyla giriş</strong>
-            <small>Kampüs ilanlarına eriş</small>
+            <small>Teklif ver, mesajlaş, ilan yayınla</small>
           </span>
           <ArrowRight size={17} className="campus-landing-shortcut__arrow" aria-hidden="true" />
         </Link>
@@ -79,7 +79,7 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
           <div className="campus-landing-section__header">
             <div>
               <h2 id="campus-sample-title">Örnek ilanlar</h2>
-              <p>Temsili ilanlar. Kampüs ilanlarını görmek için öğrenci e-postanla giriş yap.</p>
+              <p>Temsili örnekler. Gerçek kampüs ilanlarına göz atmak için Keşfet’e geç; teklif ve mesaj için öğrenci e-postanla giriş yap.</p>
             </div>
             <ButtonLink href="/kesfet" variant="secondary">
               Kampüs ilanları <ArrowRight size={17} aria-hidden="true" />

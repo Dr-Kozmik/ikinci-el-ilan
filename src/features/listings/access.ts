@@ -3,8 +3,15 @@ import type { Prisma } from '@/generated/prisma/client';
 import { lockListing } from '@/lib/db';
 import { assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
+import { isGuest, type Viewer } from '@/lib/viewer';
 
-export function listingVisibleTo(actor: Actor): Prisma.ListingWhereInput {
+/**
+ * Listings a viewer may read. A guest (ADR-012) sees exactly what a member sees of OTHER people's listings
+ * without an agreement: ACTIVE listings of the default campus. Nothing owned-only, no DRAFT/ARCHIVED/HIDDEN,
+ * no RESERVED/SOLD (those are visible only to the parties of the accepted offer).
+ */
+export function listingVisibleTo(actor: Viewer): Prisma.ListingWhereInput {
+  if (isGuest(actor)) return { universityId: actor.universityId, status: 'ACTIVE' };
   return {
     universityId: actor.universityId,
     OR: [

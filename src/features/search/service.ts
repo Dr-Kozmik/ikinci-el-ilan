@@ -1,9 +1,9 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
-import type { Actor } from '@/lib/permissions';
-import type { ListingPageDTO } from '@/features/listings/contracts';
-import { listingCardSelect, toListingCard } from '@/features/listings/dto';
+import { isGuest, type Viewer } from '@/lib/viewer';
+import type { ListingCardDTO, ListingPageDTO } from '@/features/listings/contracts';
+import { guestListingCardSelect, listingCardSelect, toGuestListingCard, toListingCard } from '@/features/listings/dto';
 import { decodeListingCursor, encodeListingCursor } from '@/features/listings/pagination';
 import { searchListingsSchema, type ListingSearchInput } from './contracts';
 import { compactSearch, courseSearchKey, expandSearchQuery } from './normalize';
@@ -26,7 +26,7 @@ async function matchingCourses(tx: Prisma.TransactionClient, universityId: strin
   );
 }
 
-export async function searchListings(actor: Actor, input: ListingSearchInput = {}): Promise<ListingPageDTO> {
+export async function searchListings(actor: Viewer, input: ListingSearchInput = {}): Promise<ListingPageDTO> {
   const filters = searchListingsSchema.parse(input);
   const { sort, limit, course, department, min, max, condition, category } = filters;
   const cursor = decodeListingCursor(filters.cursor, sort);
@@ -94,11 +94,15 @@ export async function searchListings(actor: Actor, input: ListingSearchInput = {
     const page = keys.slice(0, limit);
     if (!page.length) return { items: [], nextCursor: null };
 
-    const rows = await tx.listing.findMany({
-      where: { id: { in: page.map(({ id }) => id) }, universityId: actor.universityId, status: 'ACTIVE' },
-      select: listingCardSelect(actor),
-    });
-    const cards = new Map(rows.map((row) => [row.id, toListingCard(row)]));
+    const ids = { id: { in: page.map(({ id }) => id) }, universityId: actor.universityId, status: 'ACTIVE' as const };
+    const cards = new Map<string, ListingCardDTO>();
+    if (isGuest(actor)) {
+      const rows = await tx.listing.findMany({ where: ids, select: guestListingCardSelect() });
+      for (const row of rows) cards.set(row.id, toGuestListingCard(row));
+    } else {
+      const rows = await tx.listing.findMany({ where: ids, select: listingCardSelect(actor) });
+      for (const row of rows) cards.set(row.id, toListingCard(row));
+    }
     return {
       items: page.flatMap(({ id }) => cards.get(id) ?? []),
       nextCursor: keys.length > limit ? encodeListingCursor(sort, page[page.length - 1]) : null,

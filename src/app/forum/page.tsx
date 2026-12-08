@@ -1,14 +1,16 @@
 import { MessageSquare, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { ButtonLink, Card, EmptyState } from '@/components/ui';
-import { requireForumPageActor } from '@/features/forum/access';
+import { getForumPageViewer } from '@/features/forum/page-data';
+import { isGuest } from '@/lib/viewer';
 import { listCategories, listTopics } from '@/features/forum/service';
-import { ForumSearchForm, TopicList } from '@/features/forum/ui';
+import { ForumSearchForm, GuestCta, TopicList } from '@/features/forum/ui';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ForumHomePage() {
-  const actor = await requireForumPageActor('/forum');
+  const actor = await getForumPageViewer();
+  const guest = isGuest(actor);
   const [categories, topics] = await Promise.all([listCategories(actor), listTopics(actor, { limit: 20 })]);
   const pinned = topics.items.filter((topic) => topic.pinned);
   const recent = topics.items.filter((topic) => !topic.pinned);
@@ -20,10 +22,14 @@ export default async function ForumHomePage() {
           <h1 className="forum-title">Forum</h1>
           <p className="forum-lead">Kampüsteki soruların ve sohbetlerin yeri. Satış ilanları için İlanlar bölümünü kullan.</p>
         </div>
-        <ButtonLink href="/forum/yeni">
-          <Plus size={20} aria-hidden="true" />
-          Yeni konu
-        </ButtonLink>
+        {guest ? (
+          <GuestCta path="/forum" label="Konu açmak için giriş yap" />
+        ) : (
+          <ButtonLink href="/forum/yeni">
+            <Plus size={20} aria-hidden="true" />
+            Yeni konu
+          </ButtonLink>
+        )}
       </header>
       <ForumSearchForm />
 
@@ -66,9 +72,9 @@ export default async function ForumHomePage() {
         {recent.length === 0 && pinned.length === 0 ? (
           <EmptyState
             title="Henüz konu yok"
-            description="İlk konuyu sen aç: bir soru sor ya da kampüsle ilgili bir şey paylaş."
+            description={guest ? 'Henüz paylaşılan bir konu yok.' : 'İlk konuyu sen aç: bir soru sor ya da kampüsle ilgili bir şey paylaş.'}
             icon={<MessageSquare />}
-            action={<ButtonLink href="/forum/yeni">Yeni konu aç</ButtonLink>}
+            action={guest ? undefined : <ButtonLink href="/forum/yeni">Yeni konu aç</ButtonLink>}
           />
         ) : (
           <TopicList topics={recent} label="Son konular" />

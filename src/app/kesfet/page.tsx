@@ -2,22 +2,19 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { RouteLoading } from '@/components/route-loading';
 import { Marketplace } from '@/features/client/marketplace';
-import { pathWithQuery, requireCampusPage } from '@/lib/campus-page';
+import { getViewerKind } from '@/lib/campus-page';
 
 export const metadata: Metadata = {
   title: 'Keşfet',
   description: 'Kampüsündeki ikinci el ders kitaplarını keşfet.',
 };
 
-export default async function ExplorePage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  await requireCampusPage(pathWithQuery('/kesfet', await searchParams));
+/** Public read (ADR-012): guests browse the default campus, members see their own state. Layout keeps it noindex. */
+export default async function ExplorePage() {
+  const viewerKind = await getViewerKind();
   return (
     <Suspense fallback={<RouteLoading title="Keşfet yükleniyor…" />}>
-      <Marketplace />
+      <Marketplace viewerKind={viewerKind} />
     </Suspense>
   );
 }

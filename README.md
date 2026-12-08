@@ -33,10 +33,11 @@
 
 Ders kitabını bitiren öğrenci ilanını açar, ihtiyacı olan öğrenci bulur, sohbette pazarlık eder ve kampüste buluşurlar. Platform ödeme, kargo ya da komisyon almaz. Akdeniz Üniversitesi'nde pilot olarak tasarlandı; marka adı geçicidir ve resmî bir üniversite hizmeti değildir.
 
-- **Öğrenci e-postasıyla giriş:** Sadece `ogr.akdeniz.edu.tr` adresleri, tek kullanımlık kodla (OTP) giriş yapar. Ziyaretçiler yalnızca örnek ilanları görür.
+- **Öğrenci e-postasıyla giriş:** Sadece `ogr.akdeniz.edu.tr` adresleri, tek kullanımlık kodla (OTP) giriş yapar. Giriş yapmamış ziyaretçiler ilanlara göz atabilir (salt okunur: teklif, mesaj, favori ve ilan verme için giriş gerekir).
 - **İlan ve arama:** Fotoğraflı ilan, durum (yeni gibi, iyi durumda), ders ve bölüm etiketi. Arama Türkçe karakterleri normalize eder ve ders takma adlarını anlar (`termo 2` → Termodinamik II).
 - **Teklif akışı:** Teklif, karşı teklif, kabul ve ret sohbetin içinde. Bir ilanda aynı anda tek kabul edilmiş anlaşma olabilir; bu kural veritabanında da korunur.
 - **Gerçek zamanlı:** Mesajlar ve teklifler sayfa yenilemeden SSE ile gelir. Bağlantı koparsa kaldığı yerden devam eder, gerekirse polling'e düşer.
+- **Misafir gezintisi:** `/kesfet` ve ilan ayrıntısı giriş yapmadan açılır; yalnızca yayındaki ilanlar, satıcının sadece görünen adı, IP başına hız sınırı, arama motorlarına kapalı (ADR-012).
 - **Forum:** Ders yardımı, kampüs yaşamı ve duyurular için üyelere açık forum.
 - **Yönetim paneli:** Kullanıcı / moderatör / yönetici rolleri, rapor kuyruğu, geçici yasaklama ve değiştirilemez denetim günlüğü.
 - **Gizlilik:** Fotoğraflarda EXIF temizleme, özel depolama, hesap silme talebi, fixture'larda gerçek kişisel veri yok.

@@ -80,6 +80,9 @@ export type ListingDetailDTO = ListingCardDTO & {
   updatedAt: string;
 };
 
+/** Read-only detail for signed-out visitors (ADR-012): no owner/favorite/message/offer state, no seller ids. */
+export type GuestListingDetailDTO = Omit<ListingDetailDTO, 'isOwner' | 'canMessage' | 'hasAcceptedOffer' | 'isFavorite'>;
+
 export type ListingMetadataDTO = {
   departments: { id: string; code: string; name: string }[];
   courses: { id: string; code: string; name: string; departmentId: string | null }[];

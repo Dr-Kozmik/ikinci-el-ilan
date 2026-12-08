@@ -2,13 +2,14 @@ import type { Metadata } from 'next';
 import { EyeOff, Trash2 } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { AsyncState, StatusBadge } from '@/components/ui';
-import { requireForumPageActor } from '@/features/forum/access';
 import { TopicActions } from '@/features/forum/client/topic-actions';
 import { TopicThread } from '@/features/forum/client/topic-thread';
-import { loadTopic } from '@/features/forum/page-data';
+import { getForumPageViewer, loadTopic } from '@/features/forum/page-data';
 import { placeholderText } from '@/features/forum/policy';
 import { listPosts } from '@/features/forum/service';
 import { Breadcrumb, formatDate } from '@/features/forum/ui';
+import { guestLoginHref } from '@/features/forum/format';
+import { isGuest } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ForumTopicPage({ params }: Props) {
   const { id } = await params;
-  const actor = await requireForumPageActor(`/forum/konu/${id}`);
+  const actor = await getForumPageViewer();
+  const guest = isGuest(actor);
   const topic = await loadTopic(id);
   if (!topic) notFound();
 
@@ -68,9 +70,16 @@ export default async function ForumTopicPage({ params }: Props) {
             {placeholderText(topic.state, 'topic')}
           </p>
         )}
-        <TopicActions topic={topic} />
+        {!guest && <TopicActions topic={topic} />}
       </article>
-      <TopicThread topicId={topic.id} initial={posts} canReply={topic.permissions.reply} replyHint={replyHint} />
+      <TopicThread
+        topicId={topic.id}
+        initial={posts}
+        viewerKind={guest ? 'guest' : 'member'}
+        loginHref={guest ? guestLoginHref(`/forum/konu/${topic.id}`) : undefined}
+        canReply={guest ? topic.status === 'OPEN' : topic.permissions.reply}
+        replyHint={replyHint}
+      />
     </>
   );
 }

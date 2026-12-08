@@ -6,6 +6,7 @@ import { createNotificationRecord } from '@/features/notifications/service';
 import { db } from '@/lib/db';
 import { assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
+import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { discardStoredListingImage } from '@/lib/storage';
 import {
@@ -21,13 +22,21 @@ import {
   marketplaceIdSchema,
   ownListingsSchema,
   updateListingSchema,
+  type GuestListingDetailDTO,
   type ListingDetailDTO,
   type ListingMetadataDTO,
   type ListingPageDTO,
   type OwnListingsInput,
   type UpdateListingInput,
 } from './contracts';
-import { listingCardSelect, listingDetailSelect, toListingCard, toListingDetail } from './dto';
+import {
+  guestListingDetailSelect,
+  listingCardSelect,
+  listingDetailSelect,
+  toGuestListingDetail,
+  toListingCard,
+  toListingDetail,
+} from './dto';
 import { decodeListingCursor, encodeListingCursor } from './pagination';
 
 const publishContentSchema = z.object({
@@ -86,8 +95,21 @@ export async function createListing(actor: Actor, input: unknown): Promise<Listi
   });
 }
 
-export async function getListing(actor: Actor, id: string): Promise<ListingDetailDTO> {
-  return readDetail(db, actor, marketplaceIdSchema.parse(id));
+export async function getListing(actor: Actor, id: string): Promise<ListingDetailDTO>;
+export async function getListing(viewer: Viewer, id: string): Promise<ListingDetailDTO | GuestListingDetailDTO>;
+export async function getListing(viewer: Viewer, id: string): Promise<ListingDetailDTO | GuestListingDetailDTO> {
+  const listingId = marketplaceIdSchema.parse(id);
+  if (isGuest(viewer)) return readGuestDetail(viewer, listingId);
+  return readDetail(db, viewer, listingId);
+}
+
+async function readGuestDetail(viewer: Viewer, id: string): Promise<GuestListingDetailDTO> {
+  const row = await db.listing.findFirst({
+    where: { id, ...listingVisibleTo(viewer) },
+    select: guestListingDetailSelect(),
+  });
+  assertListingFound(row);
+  return toGuestListingDetail(row);
 }
 
 export async function updateListing(actor: Actor, id: string, input: unknown): Promise<ListingDetailDTO> {
@@ -289,7 +311,7 @@ export async function listOwnListings(actor: Actor, input: OwnListingsInput = {}
   };
 }
 
-export async function getListingMetadata(actor: Actor): Promise<ListingMetadataDTO> {
+export async function getListingMetadata(actor: Viewer): Promise<ListingMetadataDTO> {
   const where = { universityId: actor.universityId };
   const [departments, courses] = await Promise.all([
     db.department.findMany({

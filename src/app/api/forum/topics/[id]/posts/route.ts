@@ -2,13 +2,14 @@ import { createPost, listPosts } from '@/features/forum/service';
 import { forumApi } from '@/features/forum/http';
 import { checkOrigin, jsonBody } from '@/lib/http';
 import { requireActor } from '@/lib/permissions';
+import { requireForumViewer } from '@/features/forum/access';
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export function GET(request: Request, ctx: Ctx) {
   return forumApi(async () =>
     listPosts(
-      await requireActor(request.headers),
+      await requireForumViewer(request.headers),
       (await ctx.params).id,
       Object.fromEntries(new URL(request.url).searchParams) as never,
     ),

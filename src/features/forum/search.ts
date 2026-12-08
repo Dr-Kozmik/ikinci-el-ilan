@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
-import type { Actor } from '@/lib/permissions';
+import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { blockedUserIds } from './access';
 import { forumSearchQuerySchema, type ForumSearchPageDTO, type ForumSearchQueryInput } from './contracts';
@@ -16,7 +16,7 @@ import { escapeLike, searchSnippet, searchTerms } from './policy';
  * `LIKE '%term%'` is served by the trigram indexes. `kampus_fold` folds ı/i, ş/s, ğ/g, ü/u, ö/o, ç/c and case,
  * both on the column and on the user's term. Every term must match (title or body); results are newest first.
  * Only content that is visible to everybody (OPEN/LOCKED topics, VISIBLE replies) is searchable, and content of
- * users the searcher blocked is left out.
+ * users the searcher blocked is left out. Guests (ADR-012) search the same public content of the default campus, without author ids.
  */
 
 const searchCursor = z.object({ at: cursorDate, id: cursorId });
@@ -45,13 +45,15 @@ function matchAll(columns: string[], terms: string[]) {
   );
 }
 
-export async function searchForum(actor: Actor, rawInput: ForumSearchQueryInput): Promise<ForumSearchPageDTO> {
+export async function searchForum(actor: Viewer, rawInput: ForumSearchQueryInput): Promise<ForumSearchPageDTO> {
   const input = forumSearchQuerySchema.parse(rawInput);
   const terms = searchTerms(input.q);
   if (terms.length === 0) throw new AppError('VALIDATION_ERROR', 'En az 2 karakter yaz.', 400);
-  await enforceRateLimit(RATE_LIMITS.forumSearch, actor.userId);
+  // Guests are throttled per client IP by the entry point (`enforceGuestRead`); members per user.
+  const guest = isGuest(actor);
+  if (!guest) await enforceRateLimit(RATE_LIMITS.forumSearch, actor.userId);
   const boundary = decodeCursor('forum-search', input.cursor, searchCursor);
-  const blocked = await blockedUserIds(actor.userId);
+  const blocked = guest ? [] : await blockedUserIds(actor.userId);
 
   const category = input.category ? Prisma.sql`AND c."slug" = ${input.category}` : Prisma.empty;
   const notBlocked = (column: string) =>
@@ -104,7 +106,9 @@ export async function searchForum(actor: Actor, rawInput: ForumSearchQueryInput)
       category: { slug: row.categorySlug, name: row.categoryName },
       topicTitle: row.topicTitle,
       snippet: searchSnippet(row.content, terms),
-      author: { id: row.authorId, displayName: row.authorName ?? 'Kampüs üyesi' },
+      author: guest
+        ? { displayName: row.authorName ?? 'Kampüs üyesi' }
+        : { id: row.authorId, displayName: row.authorName ?? 'Kampüs üyesi' },
       createdAt: row.createdAt.toISOString(),
     })),
     nextCursor:

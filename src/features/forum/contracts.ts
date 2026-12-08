@@ -154,7 +154,8 @@ export type ManageCategoryInput = z.input<typeof manageCategorySchema>;
 
 // ---- DTOs (what UI and API return; never raw Prisma rows) --------------------------------------------
 
-export type ForumAuthorDTO = { id: string; displayName: string };
+/** `id` is omitted for guest viewers (ADR-012): a signed-out visitor never receives user ids. */
+export type ForumAuthorDTO = { id?: string; displayName: string };
 
 export type ForumCategoryDTO = {
   id: string;

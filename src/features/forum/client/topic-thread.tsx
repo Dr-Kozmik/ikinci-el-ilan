@@ -2,14 +2,14 @@
 
 import { Pencil, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { StatusBadge } from '@/components/ui';
+import { ButtonLink, StatusBadge } from '@/components/ui';
 import { ClientError, request } from '@/features/client/api';
 import { FORUM_LIMITS, type ForumPostDTO, type ForumPostPageDTO } from '../contracts';
 import { mentionsContactDetails, placeholderText } from '../policy';
 import { formatDate } from '../format';
 import { ReportButton } from './report-form';
 
-function PostItem({ post, onChanged }: { post: ForumPostDTO; onChanged: (post: ForumPostDTO | { id: string; deleted: true }) => void }) {
+function PostItem({ post, guest, onChanged }: { post: ForumPostDTO; guest: boolean; onChanged: (post: ForumPostDTO | { id: string; deleted: true }) => void }) {
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(post.body ?? '');
   const [confirm, setConfirm] = useState(false);
@@ -82,31 +82,33 @@ function PostItem({ post, onChanged }: { post: ForumPostDTO; onChanged: (post: F
           {error}
         </p>
       )}
-      <div className="forum-actions__row">
-        {post.permissions.edit && !editing && (
-          <button type="button" onClick={() => setEditing(true)} className="campus-button campus-button--ghost campus-button--sm">
-            <Pencil size={16} aria-hidden="true" />
-            Düzenle
-          </button>
-        )}
-        {post.permissions.delete &&
-          (confirm ? (
-            <>
-              <button type="button" disabled={busy} onClick={remove} className="campus-button campus-button--forest campus-button--sm">
-                Evet, sil
-              </button>
-              <button type="button" onClick={() => setConfirm(false)} className="campus-button campus-button--ghost campus-button--sm">
-                Vazgeç
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirm(true)} className="campus-button campus-button--ghost campus-button--sm">
-              <Trash2 size={16} aria-hidden="true" />
-              Sil
+      {!guest && (
+        <div className="forum-actions__row">
+          {post.permissions.edit && !editing && (
+            <button type="button" onClick={() => setEditing(true)} className="campus-button campus-button--ghost campus-button--sm">
+              <Pencil size={16} aria-hidden="true" />
+              Düzenle
             </button>
-          ))}
-        {post.permissions.report && <ReportButton target={{ postId: post.id }} />}
-      </div>
+          )}
+          {post.permissions.delete &&
+            (confirm ? (
+              <>
+                <button type="button" disabled={busy} onClick={remove} className="campus-button campus-button--forest campus-button--sm">
+                  Evet, sil
+                </button>
+                <button type="button" onClick={() => setConfirm(false)} className="campus-button campus-button--ghost campus-button--sm">
+                  Vazgeç
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setConfirm(true)} className="campus-button campus-button--ghost campus-button--sm">
+                <Trash2 size={16} aria-hidden="true" />
+                Sil
+              </button>
+            ))}
+          {post.permissions.report && <ReportButton target={{ postId: post.id }} />}
+        </div>
+      )}
     </li>
   );
 }
@@ -116,12 +118,18 @@ export function TopicThread({
   initial,
   canReply,
   replyHint,
+  viewerKind = 'member',
+  loginHref,
 }: {
   topicId: string;
   initial: ForumPostPageDTO;
+  /** Server-provided: guests (signed out) get a read-only thread with a sign-in call to action. */
+  viewerKind?: 'member' | 'guest';
+  loginHref?: string;
   canReply: boolean;
   replyHint?: string;
 }) {
+  const guest = viewerKind === 'guest';
   const [posts, setPosts] = useState(initial.items);
   const [cursor, setCursor] = useState(initial.nextCursor);
   const [loading, setLoading] = useState(false);
@@ -213,11 +221,11 @@ export function TopicThread({
         Yanıtlar ({posts.length}{cursor ? '+' : ''})
       </h2>
       {posts.length === 0 ? (
-        <p className="forum-empty-line">Henüz yanıt yok. İlk yanıtı sen yaz.</p>
+        <p className="forum-empty-line">{guest ? 'Henüz yanıt yok.' : 'Henüz yanıt yok. İlk yanıtı sen yaz.'}</p>
       ) : (
         <ol className="forum-post-list">
           {posts.map((post) => (
-            <PostItem key={post.id} post={post} onChanged={changed} />
+            <PostItem key={post.id} post={post} guest={guest} onChanged={changed} />
           ))}
         </ol>
       )}
@@ -233,7 +241,17 @@ export function TopicThread({
           </button>
         </div>
       )}
-      {canReply ? (
+      {guest ? (
+        canReply && loginHref ? (
+          <div className="forum-guest-cta forum-reply">
+            <ButtonLink href={loginHref} rel="nofollow">
+              Cevap yazmak için giriş yap
+            </ButtonLink>
+          </div>
+        ) : (
+          replyHint && <p className="forum-note">{replyHint}</p>
+        )
+      ) : canReply ? (
         <form onSubmit={send} className="forum-form forum-reply">
           <div className="campus-field">
             <label htmlFor="forum-reply" className="campus-field__label">

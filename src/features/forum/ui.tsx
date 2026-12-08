@@ -1,12 +1,23 @@
 import { ChevronRight, Lock, MessageSquare, Pin, Search } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { StatusBadge } from '@/components/ui';
+import { ButtonLink, StatusBadge } from '@/components/ui';
 import type { ForumTopicSummaryDTO } from './contracts';
 import { placeholderText } from './policy';
 
 export { formatDate } from './format';
-import { formatDate } from './format';
+import { formatDate, guestLoginHref } from './format';
+
+/** The single call to action a signed-out visitor gets instead of every write control (ADR-012). */
+export function GuestCta({ path, label = 'Cevap yazmak için giriş yap' }: { path: string; label?: string }) {
+  return (
+    <div className="forum-guest-cta">
+      <ButtonLink href={guestLoginHref(path)} rel="nofollow">
+        {label}
+      </ButtonLink>
+    </div>
+  );
+}
 
 export function Breadcrumb({ items }: { items: { href?: string; label: string }[] }) {
   return (

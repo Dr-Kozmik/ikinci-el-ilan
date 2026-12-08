@@ -1,8 +1,9 @@
 "use client";
 
-import { Bell, Compass, Heart, MessageCircle, MessagesSquare, Plus, UserRound } from "lucide-react";
+import { Bell, Compass, Heart, LogIn, MessageCircle, MessagesSquare, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { loginHref } from "./guest-cta";
 import { ButtonLink } from "./ui/button";
 
 const explore = { href: "/kesfet", label: "Keşfet", icon: Compass };
@@ -18,16 +19,24 @@ const profile = { href: "/profil", label: "Profil", icon: UserRound };
 const headerItems = [favorites, forum, messages, notifications, profile];
 const mobileItems = [explore, forum, publish, messages, profile];
 
+// Signed-out visitors (ADR-012) browse: Keşfet and Forum plus a login action; member-only destinations
+// (Mesajlar, Bildirimler, Favoriler, Profil, İlan ver) are not offered.
+const login = { href: "/giris", label: "Giriş yap", icon: LogIn };
+const guestHeaderItems = [explore, forum];
+const guestMobileItems = [explore, forum, login];
+
 /** Exposed for tests: which destinations each bar offers, in order. */
 export const navigationHrefs = {
   header: headerItems.map((item) => item.href),
   mobile: mobileItems.map((item) => item.href),
+  guestHeader: guestHeaderItems.map((item) => item.href),
+  guestMobile: guestMobileItems.map((item) => item.href),
 };
 
-export function HeaderNavigationLinks({ pathname }: { pathname?: string }) {
+export function HeaderNavigationLinks({ pathname, guest = false }: { pathname?: string; guest?: boolean }) {
   return (
     <nav aria-label="Hesap ve ilanlar" className="campus-header-nav">
-      {headerItems.map(({ href, label, icon: Icon }) => (
+      {(guest ? guestHeaderItems : headerItems).map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
           href={href}
@@ -38,23 +47,31 @@ export function HeaderNavigationLinks({ pathname }: { pathname?: string }) {
           <Icon size={21} aria-hidden="true" />
         </Link>
       ))}
-      <ButtonLink
-        href={publish.href}
-        className="campus-header-nav__publish"
-        aria-current={pathname === publish.href ? "page" : undefined}
-      >
-        <Plus size={20} aria-hidden="true" />
-        {publish.label}
-      </ButtonLink>
+      {guest ? (
+        <ButtonLink href={loginHref(pathname ?? "/kesfet")} className="campus-header-nav__publish">
+          <LogIn size={20} aria-hidden="true" />
+          {login.label}
+        </ButtonLink>
+      ) : (
+        <ButtonLink
+          href={publish.href}
+          className="campus-header-nav__publish"
+          aria-current={pathname === publish.href ? "page" : undefined}
+        >
+          <Plus size={20} aria-hidden="true" />
+          {publish.label}
+        </ButtonLink>
+      )}
     </nav>
   );
 }
 
-export function MobileNavigationLinks({ pathname }: { pathname?: string }) {
+export function MobileNavigationLinks({ pathname, guest = false }: { pathname?: string; guest?: boolean }) {
   return (
     <nav aria-label="Ana menü" className="campus-bottom-nav">
       <ul>
-        {mobileItems.map(({ href, label, icon: Icon }) => {
+        {(guest ? guestMobileItems : mobileItems).map(({ href: itemHref, label, icon: Icon }) => {
+          const href = guest && itemHref === login.href ? loginHref(pathname ?? "/kesfet") : itemHref;
           const isExplore = href === explore.href && (
             pathname === "/" ||
             (pathname?.startsWith("/ilan/") && pathname !== publish.href)
@@ -79,10 +96,10 @@ export function MobileNavigationLinks({ pathname }: { pathname?: string }) {
   );
 }
 
-export function HeaderNavigation() {
-  return <HeaderNavigationLinks pathname={usePathname()} />;
+export function HeaderNavigation({ guest = false }: { guest?: boolean }) {
+  return <HeaderNavigationLinks pathname={usePathname()} guest={guest} />;
 }
 
-export function MobileNavigation() {
-  return <MobileNavigationLinks pathname={usePathname()} />;
+export function MobileNavigation({ guest = false }: { guest?: boolean }) {
+  return <MobileNavigationLinks pathname={usePathname()} guest={guest} />;
 }

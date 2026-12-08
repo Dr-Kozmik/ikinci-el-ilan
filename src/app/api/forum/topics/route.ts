@@ -2,10 +2,11 @@ import { createTopic, listTopics } from '@/features/forum/service';
 import { forumApi } from '@/features/forum/http';
 import { checkOrigin, jsonBody } from '@/lib/http';
 import { requireActor } from '@/lib/permissions';
+import { requireForumViewer } from '@/features/forum/access';
 
 export function GET(request: Request) {
   return forumApi(async () =>
-    listTopics(await requireActor(request.headers), Object.fromEntries(new URL(request.url).searchParams) as never),
+    listTopics(await requireForumViewer(request.headers), Object.fromEntries(new URL(request.url).searchParams) as never),
   );
 }
 

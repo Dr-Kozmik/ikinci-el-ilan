@@ -3,11 +3,74 @@ import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
 import { assertNoHorizontalOverflow, createTopicViaUi, FORUM_VIEWPORTS } from './helpers/forum';
 
 test.describe('Forum', () => {
-  test('anonymous visitors are redirected to sign-in and the API answers 401', async ({ page, request }) => {
-    await page.goto('/forum');
-    await expect(page).toHaveURL(/\/giris\?next=%2Fforum/);
-    const response = await request.get('/api/forum/topics');
-    expect(response.status()).toBe(401);
+  test('anonymous visitors: write APIs answer 401, new-topic page redirects to sign-in', async ({ page, request }) => {
+    await page.goto('/forum/yeni');
+    await expect(page).toHaveURL(/\/giris\?next=%2Fforum%2Fyeni/);
+    const origin = new URL(page.url()).origin;
+    const write = { headers: { origin }, data: { body: 'merhaba' } };
+    expect((await request.post('/api/forum/topics', write)).status()).toBe(401);
+    expect((await request.post('/api/forum/topics/x/posts', write)).status()).toBe(401);
+    expect((await request.put('/api/forum/topics/x/follow', { headers: { origin } })).status()).toBe(401);
+    expect((await request.patch('/api/forum/posts/x', write)).status()).toBe(401);
+    expect((await request.delete('/api/forum/posts/x', { headers: { origin } })).status()).toBe(401);
+    expect((await request.post('/api/reports', { headers: { origin }, data: { topicId: 'x', reason: 'SPAM' } })).status()).toBe(401);
+  });
+
+  test('guest browsing: home, category, thread and search render read-only with one sign-in CTA', async ({ browser }, testInfo) => {
+    // Seeded sample topic (prisma/seed-forum.ts, written by demo members): no sign-in needed to read it.
+    const topicId = 'seed-forum-termo';
+    const title = 'Termodinamik 2 vizesine nasıl çalışıyorsunuz?';
+    const reply = 'Çalışma grubuna ben de varım';
+    const guest = await browser.newContext();
+    const g = await guest.newPage();
+    const problems: string[] = [];
+    g.on('console', (message) => {
+      if (message.type() === 'error') problems.push(message.text());
+    });
+    g.on('response', (response) => {
+      if (response.status() === 401 || response.status() === 403) problems.push(`${response.status()} ${response.url()}`);
+    });
+    const dialogs: string[] = [];
+    g.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
+
+    await g.goto('/forum');
+    await expect(g).toHaveURL(/\/forum$/);
+    await expect(g.getByRole('heading', { level: 1, name: 'Forum' })).toBeVisible();
+    await expect(g.getByRole('link', { name: /Ders yardımı/ }).first()).toBeVisible();
+    await expect(g.getByRole('link', { name: 'Konu açmak için giriş yap' })).toHaveAttribute('href', '/giris?next=%2Fforum');
+    await expect(g.getByRole('link', { name: /^Yeni konu$/ })).toHaveCount(0);
+    await g.screenshot({ path: testInfo.outputPath('guest-forum-home.png'), fullPage: true });
+
+    await g.goto('/forum/ders-yardimi');
+    await expect(g.getByRole('link', { name: new RegExp('Termodinamik 2') }).first()).toBeVisible();
+    await expect(g.getByRole('link', { name: /^Yeni konu$/ })).toHaveCount(0);
+
+    await g.goto(`/forum/konu/${topicId}`);
+    await expect(g.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(g.locator('.forum-post').filter({ hasText: reply })).toBeVisible();
+    await expect(g.getByLabel('Yanıtın')).toHaveCount(0);
+    for (const name of ['Takip et', 'Düzenle', 'Sil', 'Bildir']) {
+      await expect(g.getByRole('button', { name: new RegExp(name) })).toHaveCount(0);
+    }
+    const cta = g.getByRole('link', { name: 'Cevap yazmak için giriş yap' });
+    await expect(cta).toHaveCount(1);
+    await expect(cta).toHaveAttribute('href', `/giris?next=${encodeURIComponent(`/forum/konu/${topicId}`)}`);
+    await g.screenshot({ path: testInfo.outputPath('guest-forum-topic.png'), fullPage: true });
+    const html = await g.content();
+    expect(html).not.toMatch(/"authorId"|"userId"/);
+
+    await g.goto(`/forum/ara?q=${encodeURIComponent('termodinamik vizesi')}`);
+    await expect(g.getByRole('list', { name: 'Arama sonuçları' })).toContainText(title);
+
+    await g.goto(`/forum/konu/${topicId}`);
+    await cta.click();
+    await expect(g).toHaveURL(new RegExp(`/giris\\?next=${encodeURIComponent(`/forum/konu/${topicId}`)}`));
+
+    await g.goto('/forum/yeni');
+    await expect(g).toHaveURL(/\/giris\?next=%2Fforum%2Fyeni/);
+    expect(problems).toEqual([]);
+    expect(dialogs).toEqual([]);
+    await guest.close();
   });
 
   test('two members: topic, escaped script text, reply, FORUM notification, search, layout and keyboard', async ({ browser }, testInfo) => {

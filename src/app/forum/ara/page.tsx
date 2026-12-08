@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { ZodError } from 'zod';
 import { EmptyState } from '@/components/ui';
-import { requireForumPageActor } from '@/features/forum/access';
+import { getForumPageViewer } from '@/features/forum/page-data';
 import { forumPostHref, type ForumSearchPageDTO } from '@/features/forum/contracts';
 import { searchForum } from '@/features/forum/search';
 import { Breadcrumb, ForumSearchForm, PageNav, formatDate } from '@/features/forum/ui';
@@ -25,7 +25,7 @@ export default async function ForumSearchPage({
   const q = first(query.q)?.trim() ?? '';
   const category = first(query.category);
   const cursor = first(query.imlec);
-  const actor = await requireForumPageActor(`/forum/ara${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  const actor = await getForumPageViewer();
 
   let result: ForumSearchPageDTO | null = null;
   let problem: string | null = null;

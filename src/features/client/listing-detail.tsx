@@ -3,10 +3,12 @@ import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {ArrowLeft,Heart,MessageCircle,Flag,ShieldCheck,BookOpen,MapPin} from 'lucide-react';
 import {Button,ButtonLink,PageContainer,StatusBadge} from '@/components/ui';
+import {GuestLoginCta} from '@/components/guest-cta';
 import {request,money} from './api';
 import {useResource,ResourceError} from './resource';
-type Detail={id:string;title:string;description:string;priceKurus:number;condition:string;priceMode:string;status:string;courseName?:string;departmentName?:string;sellerName?:string;isOwner:boolean;isFavorite:boolean;canMessage:boolean;hasAcceptedOffer:boolean;images:{id:string;imageUrl:string;order:number}[]};
-export function ListingDetail({id}:{id:string}){
+type Detail={id:string;title:string;description:string;priceKurus:number;condition:string;priceMode:string;status:string;courseName?:string;departmentName?:string;sellerName?:string;isOwner?:boolean;isFavorite?:boolean;canMessage?:boolean;hasAcceptedOffer?:boolean;images:{id:string;imageUrl:string;order:number}[]};
+export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'member'|'guest'}){
+ const guest=viewerKind==='guest';
  const {data:d,error,loading,refresh}=useResource<Detail>(`/api/listings/${id}`);const router=useRouter();const [selected,setSelected]=useState(0);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [reportDone,setReportDone]=useState('');
  async function action(fn:()=>Promise<unknown>){setBusy(true);setNotice('');try{await fn();await refresh();}catch(e){setNotice(e instanceof Error?e.message:'İşlem tamamlanamadı.');}finally{setBusy(false);}}
  async function chat(){setBusy(true);try{const c=await request<{id:string}>('/api/conversations',{method:'POST',body:JSON.stringify({listingId:id})});router.push(`/mesajlar/${c.id}`);}catch(e){setNotice(e instanceof Error?e.message:'Sohbet açılamadı.');setBusy(false);}}
@@ -100,7 +102,11 @@ export function ListingDetail({id}:{id:string}){
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
-                  {d.isOwner ? (
+                  {guest ? (
+                    <GuestLoginCta next={`/ilan/${id}`} className="w-full">
+                      Teklif vermek veya mesaj göndermek için giriş yap.
+                    </GuestLoginCta>
+                  ) : d.isOwner ? (
                     <>
                       <ButtonLink href={`/ilan/${id}/duzenle`}>İlanı düzenle</ButtonLink>
                       {d.status === 'ACTIVE' && d.hasAcceptedOffer && (
@@ -208,7 +214,7 @@ export function ListingDetail({id}:{id:string}){
                 {d.description || 'Taslağın açıklaması henüz eklenmemiş.'}
               </p>
             </section>
-            {!d.isOwner && (
+            {!guest && !d.isOwner && (
               <section className="mt-8">
                 <Button
                   variant="ghost"

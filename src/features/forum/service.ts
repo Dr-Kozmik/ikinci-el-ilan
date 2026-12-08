@@ -4,6 +4,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { isModerator, type Actor } from '@/lib/permissions';
+import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { forumViewer, visibleTopicWhere } from './access';
 import {
@@ -55,7 +56,7 @@ function notFound(what: 'topic' | 'post' | 'category'): AppError {
 
 // ---- Categories ----------------------------------------------------------------------------------
 
-export async function listCategories(actor: Actor): Promise<{ items: ForumCategoryDTO[] }> {
+export async function listCategories(actor: Viewer): Promise<{ items: ForumCategoryDTO[] }> {
   const [rows, counts] = await Promise.all([
     db.forumCategory.findMany({
       where: { universityId: actor.universityId, archivedAt: null },
@@ -73,7 +74,7 @@ export async function listCategories(actor: Actor): Promise<{ items: ForumCatego
 }
 
 /** Category by slug (archived ones stay readable by direct link). */
-export async function getCategoryBySlug(actor: Actor, slug: string): Promise<ForumCategoryDTO> {
+export async function getCategoryBySlug(actor: Viewer, slug: string): Promise<ForumCategoryDTO> {
   const parsed = forumSlugSchema.safeParse(slug);
   if (!parsed.success) throw notFound('category');
   const row = await db.forumCategory.findUnique({
@@ -89,7 +90,7 @@ export async function getCategoryBySlug(actor: Actor, slug: string): Promise<For
 const activityCursor = z.object({ pinned: z.boolean(), at: cursorDate, id: cursorId });
 const newestCursor = z.object({ at: cursorDate, id: cursorId });
 
-export async function listTopics(actor: Actor, rawInput: ListTopicsQueryInput = {}): Promise<ForumTopicPageDTO> {
+export async function listTopics(actor: Viewer, rawInput: ListTopicsQueryInput = {}): Promise<ForumTopicPageDTO> {
   const input = listTopicsQuerySchema.parse(rawInput);
   const viewer = await forumViewer(actor);
 
@@ -143,7 +144,7 @@ export async function listTopics(actor: Actor, rawInput: ListTopicsQueryInput = 
   return { items: page.map((row) => toTopicSummary(row, viewer)), nextCursor };
 }
 
-async function loadTopicRow(actor: Actor, topicId: string) {
+async function loadTopicRow(actor: Viewer, topicId: string) {
   const id = forumIdSchema.safeParse(topicId);
   if (!id.success) throw notFound('topic');
   const row = await db.forumTopic.findFirst({
@@ -154,8 +155,9 @@ async function loadTopicRow(actor: Actor, topicId: string) {
   return row;
 }
 
-export async function getTopic(actor: Actor, topicId: string): Promise<ForumTopicDTO> {
+export async function getTopic(actor: Viewer, topicId: string): Promise<ForumTopicDTO> {
   const [row, viewer] = await Promise.all([loadTopicRow(actor, topicId), forumViewer(actor)]);
+  if (isGuest(actor)) return toTopicDTO(row, viewer, false);
   const follow = await db.forumTopicFollow.findUnique({
     where: { userId_topicId: { userId: actor.userId, topicId: row.id } },
     select: { userId: true },
@@ -255,7 +257,7 @@ export async function deleteTopic(actor: Actor, topicId: string): Promise<{ id: 
 
 const postsCursor = z.object({ at: cursorDate, id: cursorId });
 
-export async function listPosts(actor: Actor, topicId: string, rawInput: ListPostsQueryInput = {}): Promise<ForumPostPageDTO> {
+export async function listPosts(actor: Viewer, topicId: string, rawInput: ListPostsQueryInput = {}): Promise<ForumPostPageDTO> {
   const input = listPostsQuerySchema.parse(rawInput);
   const [topic, viewer] = await Promise.all([loadTopicRow(actor, topicId), forumViewer(actor)]);
   // Hidden topics are a placeholder for members; their replies are not served.

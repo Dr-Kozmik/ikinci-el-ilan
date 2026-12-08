@@ -23,3 +23,21 @@ describe('shell navigation (owner decision: option A)', () => {
     expect(header).toContain('aria-label="Favoriler"');
   });
 });
+
+describe('guest navigation (ADR-012)', () => {
+  it('offers Keşfet, Forum and a login action, nothing member-only', () => {
+    expect(navigationHrefs.guestHeader).toEqual(['/kesfet', '/forum']);
+    expect(navigationHrefs.guestMobile).toEqual(['/kesfet', '/forum', '/giris']);
+    const header = renderToStaticMarkup(createElement(HeaderNavigationLinks, { pathname: '/kesfet', guest: true }));
+    const mobile = renderToStaticMarkup(createElement(MobileNavigationLinks, { pathname: '/ilan/abc', guest: true }));
+    for (const html of [header, mobile]) {
+      expect(html).toContain('Giriş yap');
+      expect(html).toContain('/giris?next=');
+      for (const href of ['/mesajlar', '/bildirimler', '/profil', '/kaydedilenler', '/ilan/yeni']) {
+        expect(html).not.toContain(`href="${href}"`);
+      }
+    }
+    expect(mobile).toContain('Keşfet');
+    expect(decodeURIComponent(mobile)).toContain('/giris?next=/ilan/abc');
+  });
+});

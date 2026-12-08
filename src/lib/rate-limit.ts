@@ -60,6 +60,10 @@ export const RATE_LIMITS = {
   listingCreate: { purpose: 'listing:create', limit: 10, windowSeconds: 3600, message: 'Bu saat için ilan oluşturma sınırına ulaştın.' },
   listingImage: { purpose: 'listing:image', limit: 30, windowSeconds: 3600, message: 'Bu saat için fotoğraf yükleme sınırına ulaştın.' },
   favorite: { purpose: 'favorite', limit: 60, windowSeconds: 60, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' },
+  /** Signed-out browsing (ADR-012): JSON reads (explore, detail, metadata), per client IP; members are not limited here. */
+  guestRead: { purpose: 'guest:read', limit: 120, windowSeconds: 60, message: 'Çok fazla istek gönderdin. Biraz bekleyip tekrar dene.' },
+  /** Signed-out photo reads: a page of 20 cards loads 20 photos, so this bucket is larger than guestRead. */
+  guestImage: { purpose: 'guest:image', limit: 600, windowSeconds: 60, message: 'Çok fazla istek gönderdin. Biraz bekleyip tekrar dene.' },
   profileUpdate: { purpose: 'profile:update', limit: 20, windowSeconds: 3600, message: 'Çok fazla profil güncellemesi yaptın. Daha sonra tekrar dene.' },
 } as const satisfies Record<string, RateLimitRule>;
 
