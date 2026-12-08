@@ -3,6 +3,9 @@
 ## Guest browsing G1 (2026-12-08, branch feat/guest-browsing)
 - Owner decision ADR-012: signed-out visitors browse /kesfet and /ilan/[id] read-only (ACTIVE listings of the default campus, no seller ids or viewer state, per-IP rate limit, noindex). This supersedes every "listings are members-only / visitors see only synthetic examples" line below, which describes the state before G1. Writes and all other member pages are unchanged. Forum guest access is a separate package.
 
+## Guest nav gates (2026-12-08, branch feat/guest-nav-gates)
+- Owner request: the navigation must not change for signed-out visitors. Header and mobile bottom nav are identical for everyone (guest variant and `getViewerKind` in the shell removed; root layout static). Member-only pages show an in-page `LoginRequired` card instead of redirecting (`getCampusPageActor`; ADR-012 amendment). Supersedes the "guest nav" and "member pages redirect guests" statements elsewhere.
+
 ## Completed
 - Stack pinned and installed (pnpm 10.32.1, Node 24, Next 16.5.0, React 19.3.1, Prisma 7.10.1, Better Auth 1.7.29, TS 5.9.3, Tailwind 4.3.5). See ADR-009 and docs/RESEARCH.md.
 - Prisma schema + initial migration (partial unique index: one ACCEPTED offer per listing), seed (6 demo textbook listings across MAK/BM/MAT/KIM with idempotent MinIO photo uploads via `src/lib/storage.ts`), db helpers (`lockListing`, `allocateUserEventSequences`).

@@ -170,15 +170,18 @@ test.describe('Platform hardening (headers, redirects, crawlers)', () => {
     expect(problems.filter((text) => !/favicon|Download the React DevTools/i.test(text))).toEqual([]);
   });
 
-  // The redirect is issued by the server component before any page content is rendered; because route-level
-  // loading UI streams the response, it reaches the browser as a navigation rather than a bare 3xx status.
-  // /kesfet and /ilan/[id] are guest-readable since ADR-012 (see guest.spec.ts); every other member page still redirects.
-  for (const path of ['/kaydedilenler', '/ilan/yeni', '/ilan/abc123/duzenle', '/mesajlar', '/bildirimler', '/profil', '/profil/abc123']) {
-    test(`guest lands on the login page with next= from ${path}`, async ({ page }) => {
+  // Member pages no longer redirect signed-out visitors: they render the normal shell (same navigation for everyone)
+  // with an in-page login card (ADR-012, components/login-required.tsx). /kesfet and /ilan/[id] are guest-readable
+  // (see guest.spec.ts); the full guest-gate matrix at 360/1440 lives in guest-gates.spec.ts.
+  for (const path of ['/kaydedilenler', '/ilan/yeni', '/ilan/abc123/duzenle', '/mesajlar', '/bildirimler', '/profil', '/profil/abc123', '/ayarlar', '/forum/yeni']) {
+    test(`guest sees the login card (no redirect, no member data) on ${path}`, async ({ page }) => {
       await page.goto(path);
-      await page.waitForURL(/\/giris\?next=/);
-      expect(new URL(page.url()).searchParams.get('next')).toBe(path);
-      await expect(page.getByRole('heading', { name: 'Kampüse giriş' })).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe(path);
+      const gate = page.getByTestId('login-required');
+      await expect(gate.getByRole('heading', { level: 1 })).toContainText('giriş yap');
+      await expect(gate.getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', `/giris?next=${encodeURIComponent(path)}`);
+      await expect(page.locator('nav[aria-label="Ana menü"] a[href="/mesajlar"]')).toBeAttached();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     });
   }
 
@@ -192,10 +195,11 @@ test.describe('Platform hardening (headers, redirects, crawlers)', () => {
     });
   }
 
-  test('/ilanlarim forwards to the canonical /profil/ilanlarim (guest then ends at login)', async ({ page }) => {
+  test('/ilanlarim forwards to the canonical /profil/ilanlarim (guest then sees the login card)', async ({ page }) => {
     await page.goto('/ilanlarim?status=RESERVED');
-    await page.waitForURL(/\/giris\?next=/);
-    expect(new URL(page.url()).searchParams.get('next')).toBe('/profil/ilanlarim');
+    await page.waitForURL(/\/profil\/ilanlarim/);
+    await expect(page.getByTestId('login-required').getByRole('link', { name: 'Giriş yap' }))
+      .toHaveAttribute('href', `/giris?next=${encodeURIComponent('/profil/ilanlarim')}`);
   });
 
   test('robots.txt hides member routes, sitemap lists only the landing page', async ({ request }) => {

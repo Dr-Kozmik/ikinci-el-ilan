@@ -4,9 +4,10 @@ import { signInSynthetic } from './helpers/session';
 import { assertNoHorizontalOverflow, createTopicViaUi, FORUM_VIEWPORTS } from './helpers/forum';
 
 test.describe('Forum', () => {
-  test('anonymous visitors: write APIs answer 401, new-topic page redirects to sign-in', async ({ page, request }) => {
+  test('anonymous visitors: write APIs answer 401, new-topic page shows the login card', async ({ page, request }) => {
     await page.goto('/forum/yeni');
-    await expect(page).toHaveURL(/\/giris\?next=%2Fforum%2Fyeni/);
+    expect(new URL(page.url()).pathname).toBe('/forum/yeni');
+    await expect(page.getByTestId('login-required').getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', '/giris?next=%2Fforum%2Fyeni');
     const origin = new URL(page.url()).origin;
     const write = { headers: { origin }, data: { body: 'merhaba' } };
     expect((await request.post('/api/forum/topics', write)).status()).toBe(401);
@@ -68,7 +69,7 @@ test.describe('Forum', () => {
     await expect(g).toHaveURL(new RegExp(`/giris\\?next=${encodeURIComponent(`/forum/konu/${topicId}`)}`));
 
     await g.goto('/forum/yeni');
-    await expect(g).toHaveURL(/\/giris\?next=%2Fforum%2Fyeni/);
+    await expect(g.getByTestId('login-required').getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', '/giris?next=%2Fforum%2Fyeni');
     expect(problems).toEqual([]);
     expect(dialogs).toEqual([]);
     await guest.close();

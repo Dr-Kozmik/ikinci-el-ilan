@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { LoginRequired } from '@/components/login-required';
 import { requireForumPageActor } from '@/features/forum/access';
 import { NewTopicForm } from '@/features/forum/client/new-topic-form';
 import { listCategories } from '@/features/forum/service';
@@ -14,7 +15,9 @@ export default async function NewTopicPage({
 }) {
   const raw = (await searchParams).kategori;
   const slug = Array.isArray(raw) ? raw[0] : raw;
-  const actor = await requireForumPageActor(`/forum/yeni${slug ? `?kategori=${encodeURIComponent(slug)}` : ''}`);
+  const nextPath = `/forum/yeni${slug ? `?kategori=${encodeURIComponent(slug)}` : ''}`;
+  const actor = await requireForumPageActor(nextPath);
+  if (!actor) return <LoginRequired title="Forumda konu açmak için giriş yap" path={nextPath} />;
   const { items } = await listCategories(actor);
   const initial = items.find((category) => category.slug === slug)?.id;
 

@@ -24,20 +24,17 @@ describe('shell navigation (owner decision: option A)', () => {
   });
 });
 
-describe('guest navigation (ADR-012)', () => {
-  it('offers Keşfet, Forum and a login action, nothing member-only', () => {
-    expect(navigationHrefs.guestHeader).toEqual(['/kesfet', '/forum']);
-    expect(navigationHrefs.guestMobile).toEqual(['/kesfet', '/forum', '/giris']);
-    const header = renderToStaticMarkup(createElement(HeaderNavigationLinks, { pathname: '/kesfet', guest: true }));
-    const mobile = renderToStaticMarkup(createElement(MobileNavigationLinks, { pathname: '/ilan/abc', guest: true }));
-    for (const html of [header, mobile]) {
-      expect(html).toContain('Giriş yap');
-      expect(html).toContain('/giris?next=');
-      for (const href of ['/mesajlar', '/bildirimler', '/profil', '/kaydedilenler', '/ilan/yeni']) {
-        expect(html).not.toContain(`href="${href}"`);
-      }
+describe('navigation is identical for everyone (ADR-012)', () => {
+  it('has no guest variant: same items, order and labels whether or not anyone is signed in', () => {
+    expect(Object.keys(navigationHrefs).sort()).toEqual(['header', 'mobile']);
+    const header = renderToStaticMarkup(createElement(HeaderNavigationLinks, { pathname: '/mesajlar' }));
+    const mobile = renderToStaticMarkup(createElement(MobileNavigationLinks, { pathname: '/mesajlar' }));
+    for (const href of ['/mesajlar', '/bildirimler', '/profil', '/kaydedilenler', '/ilan/yeni']) {
+      expect(header).toContain(`href="${href}"`);
     }
-    expect(mobile).toContain('Keşfet');
-    expect(decodeURIComponent(mobile)).toContain('/giris?next=/ilan/abc');
+    for (const label of ['Keşfet', 'Forum', 'İlan ver', 'Mesajlar', 'Profil']) expect(mobile).toContain(label);
+    expect(header).not.toContain('Giriş yap');
+    expect(mobile).not.toContain('Giriş yap');
+    expect(mobile).not.toContain('/giris');
   });
 });
