@@ -37,7 +37,7 @@ Ders kitabını bitiren öğrenci ilanını açar, ihtiyacı olan öğrenci bulu
 - **İlan ve arama:** Fotoğraflı ilan, durum (yeni gibi, iyi durumda), ders ve bölüm etiketi. Arama Türkçe karakterleri normalize eder ve ders takma adlarını anlar (`termo 2` → Termodinamik II).
 - **Teklif akışı:** Teklif, karşı teklif, kabul ve ret sohbetin içinde. Bir ilanda aynı anda tek kabul edilmiş anlaşma olabilir; bu kural veritabanında da korunur.
 - **Gerçek zamanlı:** Mesajlar ve teklifler sayfa yenilemeden SSE ile gelir. Bağlantı koparsa kaldığı yerden devam eder, gerekirse polling'e düşer.
-- **Misafir gezintisi:** `/kesfet` ve ilan ayrıntısı giriş yapmadan açılır; yalnızca yayındaki ilanlar, satıcının sadece görünen adı, IP başına hız sınırı, arama motorlarına kapalı (ADR-012).
+- **Misafir gezintisi:** gezinti çubukları herkes için aynıdır; üyelere özel sayfalar (mesajlar, bildirimler, profil, ilan verme…) giriş yapmamış ziyaretçiye sayfa içinde "giriş yap" kartı gösterir. `/kesfet` ve ilan ayrıntısı giriş yapmadan açılır; yalnızca yayındaki ilanlar, satıcının sadece görünen adı, IP başına hız sınırı, arama motorlarına kapalı (ADR-012).
 - **Forum:** Ders yardımı, kampüs yaşamı, kitap/not, staj ve kariyer için forum. Doğrulanmış üyeler konu açar ve kategori ekler (günde 3, kampüste en fazla 60 aktif kategori); moderatörler kategorileri düzenler veya arşivler. Yayın başlangıcında altı hazır kategori oluşturulur.
 - **Yönetim paneli:** Kullanıcı / moderatör / yönetici rolleri, rapor kuyruğu, geçici yasaklama ve değiştirilemez denetim günlüğü.
 - **Gizlilik:** Fotoğraflarda EXIF temizleme, özel depolama, hesap silme talebi, fixture'larda gerçek kişisel veri yok.

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { LoginRequired } from '@/components/login-required';
 import { notFound, redirect } from 'next/navigation';
 import { PublicProfileView, type PublicProfileDTO } from '@/features/client/profile';
 import { marketplaceIdSchema } from '@/features/listings/contracts';
@@ -28,7 +29,7 @@ export default async function PublicProfilePage({
 
   const identity = await getVerifiedIdentity();
   if (!identity) {
-    redirect('/giris?next=' + encodeURIComponent(`/profil/${id}`));
+    return <LoginRequired title="Üye profilini görmek için giriş yap" path={`/profil/${id}`} />;
   }
 
   const actor = await getOptionalActor();

@@ -1,16 +1,17 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { getVerifiedIdentity } from './auth';
-import { getOptionalActor } from './permissions';
+import { getOptionalActor, type Actor } from './permissions';
 
 /**
- * Server-side gate for member-only pages (docs/AUDIT-2026-12.md F-17). Signed-out visitors go to
- * `/giris?next=<path>`, members without a profile to `/profil/olustur?next=<path>`; nothing of the
- * page shell renders first. `path` must be a same-origin absolute path (validated again by safeReturnPath).
+ * Server-side gate for member-only pages (docs/AUDIT-2026-12.md F-17, ADR-012). Returns the member `Actor`, or
+ * `null` when nobody is signed in: the page then renders `<LoginRequired path=... />` inside the normal shell
+ * (no redirect, no member data, no member API call). A signed-in account without a profile is redirected to
+ * `/profil/olustur?next=<path>`. `path` must be a same-origin absolute path incl. query (validated again by safeReturnPath).
  */
-export async function requireCampusPage(path: string) {
+export async function getCampusPageActor(path: string): Promise<Actor | null> {
   const identity = await getVerifiedIdentity();
-  if (!identity) redirect('/giris?next=' + encodeURIComponent(path));
+  if (!identity) return null;
   const actor = await getOptionalActor();
   if (!actor) redirect('/profil/olustur?next=' + encodeURIComponent(path));
   return actor;

@@ -52,13 +52,13 @@ export function visibleTopicWhere(actor: Pick<Viewer, 'universityId' | 'userId'>
 }
 
 /**
- * Page entry point: a verified campus member with a profile, otherwise a redirect that returns here after
- * sign-in (same pattern as the other server pages).
+ * Page entry point: a verified campus member with a profile. `null` = signed out (the page renders the in-page
+ * login card, ADR-012); a signed-in account without a profile is redirected to onboarding and returns here.
  */
-export async function requireForumPageActor(nextPath: string): Promise<Actor> {
+export async function requireForumPageActor(nextPath: string): Promise<Actor | null> {
   const actor = await getOptionalActor();
   if (actor) return actor;
-  if (!(await getVerifiedIdentity())) redirect(`/giris?next=${encodeURIComponent(nextPath)}`);
+  if (!(await getVerifiedIdentity())) return null;
   redirect(`/profil/olustur?next=${encodeURIComponent(nextPath)}`);
 }
 

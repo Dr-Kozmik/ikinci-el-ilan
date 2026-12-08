@@ -68,7 +68,9 @@ test.describe('Guest browsing', () => {
     await expect(page.getByText(draftTitle)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Favori/ })).toHaveCount(0);
     await expect(page.getByTestId('guest-cta')).toContainText('giriş yap');
-    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'Giriş yap' })).toBeVisible();
+    // The navigation is the member navigation: no guest variant, no login item.
+    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'Mesajlar' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'Giriş yap' })).toHaveCount(0);
     await page.waitForLoadState('networkidle');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: path.join(EVIDENCE, 'guest-kesfet-1440.png'), fullPage: true });
@@ -131,10 +133,11 @@ test.describe('Guest browsing', () => {
     expect((await request.get('/api/me/listings')).status()).toBe(401);
   });
 
-  test('member-only pages keep redirecting guests to login', async ({ page }) => {
+  test('member-only pages show the in-page login card to guests instead of redirecting', async ({ page }) => {
     for (const target of ['/ilan/yeni', '/mesajlar', '/kaydedilenler', '/bildirimler', '/profil', `/ilan/${activeId}/duzenle`]) {
       await page.goto(target);
-      await page.waitForURL(/\/giris\?next=/);
+      expect(new URL(page.url()).pathname).toBe(target);
+      await expect(page.getByTestId('login-required')).toBeVisible();
     }
   });
 });

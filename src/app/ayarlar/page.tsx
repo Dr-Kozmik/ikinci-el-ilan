@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { LoginRequired } from '@/components/login-required';
 import { redirect } from 'next/navigation';
 import { SettingsWorkspace } from '@/features/client/settings';
 import { getDepartments, getProfile } from '@/features/profiles/service';
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default async function SettingsPage() {
   const identity = await getVerifiedIdentity();
   if (!identity) {
-    redirect('/giris?next=' + encodeURIComponent('/ayarlar'));
+    return <LoginRequired title="Ayarların için giriş yap" path="/ayarlar" />;
   }
 
   const [profile, departments] = await Promise.all([getProfile(), getDepartments()]);

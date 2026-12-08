@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { LoginRequired } from '@/components/login-required';
 import { redirect } from 'next/navigation';
 import { AsyncState, PageContainer } from '@/components/ui';
 import { MyListings } from '@/features/client/my-listings';
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 export default async function ProfileMyListingsPage() {
   const identity = await getVerifiedIdentity();
   if (!identity) {
-    redirect('/giris?next=' + encodeURIComponent('/profil/ilanlarim'));
+    return <LoginRequired title="İlanların için giriş yap" path="/profil/ilanlarim" />;
   }
 
   const actor = await getOptionalActor();
