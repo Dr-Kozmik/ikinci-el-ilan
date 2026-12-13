@@ -4,7 +4,7 @@ import { PageContainer } from '@/components/ui';
 import './forum.css';
 
 export const metadata: Metadata = {
-  title: { default: 'Forum', template: '%s | Forum | kampüs.' },
+  title: { default: 'Forum', template: '%s | Forum | Kampüs360' },
   robots: { index: false, follow: false },
 };
 

@@ -5,8 +5,8 @@ import { PublicLanding } from '@/features/ui/public-landing';
 export const metadata: Metadata = {
   robots: { index: true, follow: true },
   openGraph: {
-    title: 'kampüs. | Kampüsünde ikinci el',
-    description: 'Akdeniz Üniversitesi pilotunda kampüsüne yakın ikinci el ders kitaplarını keşfet.',
+    title: 'Kampüs360 | Kampüsünde kitap paylaş',
+    description: 'Akdeniz Üniversitesi pilotunda ders kitaplarını karşılıksız ver, takas et, ihtiyacın olanı bul.',
     type: 'website',
     locale: 'tr_TR',
   },
@@ -16,7 +16,7 @@ const syntheticLandingSamples: readonly ListingCardDTO[] = [
   {
     id: 'sample-termodinamik-2',
     title: 'Termodinamik II — Ders Kitabı',
-    priceKurus: 48000,
+    priceMode: 'FREE',
     status: 'ACTIVE',
     condition: 'LIKE_NEW',
     courseName: 'Termodinamik II',
@@ -26,7 +26,7 @@ const syntheticLandingSamples: readonly ListingCardDTO[] = [
   {
     id: 'sample-mukavemet-1',
     title: 'Mukavemet I — Temiz Nüsha',
-    priceKurus: 38000,
+    priceMode: 'SWAP',
     status: 'ACTIVE',
     condition: 'GOOD',
     courseName: 'Mukavemet I',
@@ -36,7 +36,7 @@ const syntheticLandingSamples: readonly ListingCardDTO[] = [
   {
     id: 'sample-akiskanlar-mekanigi',
     title: 'Akışkanlar Mekaniği',
-    priceKurus: 42000,
+    priceMode: 'FREE',
     status: 'ACTIVE',
     condition: 'GOOD',
     courseName: 'Akışkanlar Mekaniği',
@@ -46,7 +46,7 @@ const syntheticLandingSamples: readonly ListingCardDTO[] = [
   {
     id: 'sample-veri-yapilari',
     title: 'Veri Yapıları ve Algoritmalar',
-    priceKurus: 45000,
+    priceMode: 'SWAP',
     status: 'ACTIVE',
     condition: 'LIKE_NEW',
     courseName: 'Veri Yapıları ve Algoritmalar',

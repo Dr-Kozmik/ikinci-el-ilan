@@ -7,11 +7,13 @@ import { StatusBadge } from "./ui/status-badge";
 
 export type ListingStatus = "DRAFT" | "ACTIVE" | "RESERVED" | "SOLD" | "ARCHIVED" | "HIDDEN";
 export type ListingCondition = "LIKE_NEW" | "GOOD" | "FAIR";
+export type ListingMode = "FREE" | "SWAP";
 
 export type ListingCardDTO = {
   id: string;
   title: string;
-  priceKurus: number | null;
+  /** FREE = karşılıksız, SWAP = takas (ADR-013: books have no price). */
+  priceMode: ListingMode;
   status: ListingStatus;
   condition: ListingCondition;
   courseName?: string | null;
@@ -29,26 +31,11 @@ export type ListingCardProps = {
 
 type ListingPreviewDTO = Pick<
   ListingCardDTO,
-  "title" | "priceKurus" | "condition" | "courseName" | "departmentName" | "imageUrl"
+  "title" | "priceMode" | "condition" | "courseName" | "departmentName" | "imageUrl"
 >;
 
-const wholeLira = new Intl.NumberFormat("tr-TR", {
-  style: "currency",
-  currency: "TRY",
-  maximumFractionDigits: 0,
-  minimumFractionDigits: 0,
-});
-
-const fractionalLira = new Intl.NumberFormat("tr-TR", {
-  style: "currency",
-  currency: "TRY",
-});
-
-function formatPrice(priceKurus: number | null) {
-  if (priceKurus === null) return "Fiyat belirtilmemiş";
-  if (priceKurus === 0) return "Ücretsiz";
-
-  return (priceKurus % 100 === 0 ? wholeLira : fractionalLira).format(priceKurus / 100);
+export function listingModeLabel(mode: ListingMode) {
+  return mode === "SWAP" ? "Takas" : "Karşılıksız";
 }
 
 function ListingImage({ imageUrl }: { imageUrl?: string | null }) {
@@ -91,7 +78,7 @@ function ListingCardBody({
       </div>
       <div className="campus-listing__content">
         <h3 className="campus-listing__title">{title}</h3>
-        <p className="campus-listing__price">{formatPrice(listing.priceKurus)}</p>
+        <p className="campus-listing__price">{listingModeLabel(listing.priceMode)}</p>
         <div><StatusBadge status={listing.condition} /></div>
         {(listing.courseName || listing.departmentName) && (
           <p className="campus-listing__context">

@@ -38,6 +38,9 @@ export const AUDIT_ACTIONS = [
   'RESOLVE_DELETION_REQUEST',
   'REJECT_DELETION_REQUEST',
   'PROMOTE_ROLE_CLI',
+  // Photo moderation (ADR-013)
+  'APPROVE_IMAGE',
+  'REJECT_IMAGE',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -50,6 +53,7 @@ export const AUDIT_TARGET_TYPES = [
   'FORUM_CATEGORY',
   'REPORT',
   'ACCOUNT_DELETION_REQUEST',
+  'LISTING_IMAGE',
 ] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 

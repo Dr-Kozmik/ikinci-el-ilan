@@ -196,7 +196,7 @@ describe('reports: creation, dedupe and workflow', () => {
 
   it('hides the reported listing, notifies the seller and can restore it to its previous status', async () => {
     const listing = await db.listing.create({
-      data: { universityId, sellerId: people.seller.id, title: 'Rezerve kitap', description: 'x', condition: 'GOOD', priceMode: 'FIXED', priceKurus: 1000, status: 'RESERVED' },
+      data: { universityId, sellerId: people.seller.id, title: 'Rezerve kitap', description: 'x', condition: 'GOOD', priceMode: 'FREE', priceKurus: 0, status: 'RESERVED' },
     });
     const report = await f.report({ universityId, reporterId: people.member.id, listingId: listing.id });
     const result = await svc.mod.reviewReport(people.moderator.actor, report.id, { action: 'HIDE_LISTING', reason: 'Kurallara aykırı ilan, gizleniyor.' });

@@ -119,11 +119,11 @@ export const memberConversationSelect = {
       priceMode: true,
       status: true,
       acceptedOfferId: true,
-      images: { orderBy: { order: 'asc' as const }, take: 1, select: { id: true } },
+      images: { where: { moderationStatus: 'APPROVED' as const }, orderBy: { order: 'asc' as const }, take: 1, select: { id: true } },
       seller: {
         select: {
           id: true,
-          profile: { select: { universityId: true, displayName: true } },
+          profile: { select: { universityId: true, displayName: true, avatar: true } },
         },
       },
     },
@@ -131,7 +131,7 @@ export const memberConversationSelect = {
   buyer: {
     select: {
       id: true,
-      profile: { select: { universityId: true, displayName: true } },
+      profile: { select: { universityId: true, displayName: true, avatar: true } },
     },
   },
   members: {
@@ -159,6 +159,7 @@ export async function requireMemberConversation(
   conversation: MemberConversationRow;
   otherUserId: string;
   otherDisplayName: string;
+  otherAvatar: string;
   actorMember: MemberConversationRow['members'][number];
 }> {
   const conversation = await tx.conversation.findFirst({
@@ -185,6 +186,7 @@ export async function requireMemberConversation(
     conversation,
     otherUserId,
     otherDisplayName: resolveCampusDisplayName(otherProfile, actor.universityId),
+    otherAvatar: otherProfile?.avatar ?? 'CAT',
     actorMember,
   };
 }

@@ -15,8 +15,9 @@ export const offerAmountKurusSchema = z
 
 export const clientOfferIdSchema = z.uuid('Geçersiz teklif anahtarı.');
 
+/** An interest request ("talip ol", ADR-013): no amount; 0 is accepted for older clients. */
 export const createOfferSchema = z.strictObject({
-  amountKurus: offerAmountKurusSchema,
+  amountKurus: z.literal(0).optional(),
   clientOfferId: clientOfferIdSchema,
   previousOfferId: offerIdSchema.optional(),
 });

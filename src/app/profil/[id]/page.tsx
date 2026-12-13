@@ -47,6 +47,7 @@ export default async function PublicProfilePage({
     select: {
       userId: true,
       displayName: true,
+      avatar: true,
       university: { select: { name: true } },
       department: { select: { name: true } },
     },
@@ -85,6 +86,7 @@ export default async function PublicProfilePage({
   const dto: PublicProfileDTO = {
     userId: target.userId,
     displayName: target.displayName,
+    avatar: target.avatar,
     universityName: target.university.name,
     departmentName: target.department?.name ?? null,
     isSelf,

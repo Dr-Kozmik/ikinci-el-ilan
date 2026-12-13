@@ -213,7 +213,7 @@ export function SettingsWorkspace({
               Engellenen kullanıcılar
             </h2>
             <p className="mt-1 text-sm text-[var(--muted)]">
-              Engellediğin kişilerle yeni mesajlaşma ve teklif akışı durur; mevcut sohbet geçmişi korunur.
+              Engellediğin kişilerle yeni mesajlaşma ve talepler durur; mevcut sohbet geçmişi korunur.
             </p>
           </div>
 

@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'kampüs. — Kampüsünde ikinci el',
-    short_name: 'kampüs.',
-    description: 'Akdeniz Üniversitesi pilotunda kampüsüne yakın ikinci el ders kitapları.',
+    name: 'Kampüs360 — Kampüsünde kitap paylaş',
+    short_name: 'Kampüs360',
+    description: 'Akdeniz Üniversitesi pilotunda ders kitaplarını karşılıksız ver ya da takas et.',
     start_url: '/kesfet',
     display: 'standalone',
     background_color: '#ffffff',

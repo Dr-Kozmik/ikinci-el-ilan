@@ -25,7 +25,7 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import type { ListingCardDTO, ListingStatus } from '@/components/listing-card';
-import { ClientError, money, request } from './api';
+import { ClientError, request } from './api';
 import { useResource } from './resource';
 
 type OwnListingsResponse = {
@@ -58,13 +58,13 @@ const TABS: { value: '' | ListingStatus; label: string; emptyTitle: string; empt
     value: 'RESERVED',
     label: 'Ayrıldı',
     emptyTitle: 'Ayrılmış ilanın yok',
-    emptyDescription: 'Kabul edilen bir tekliften sonra rezerve ettiğin ilanlar bu sekmede yer alır.',
+    emptyDescription: 'Bir talebi kabul edip ayırdığın kitaplar bu sekmede yer alır.',
   },
   {
     value: 'SOLD',
-    label: 'Satıldı',
-    emptyTitle: 'Satılmış ilanın yok',
-    emptyDescription: 'Satışını tamamladığın ilanlar burada arşivlenir.',
+    label: 'Teslim edildi',
+    emptyTitle: 'Teslim edilmiş ilanın yok',
+    emptyDescription: 'İki tarafın da onayladığı teslimler burada listelenir.',
   },
   {
     value: 'ARCHIVED',
@@ -76,10 +76,8 @@ const TABS: { value: '' | ListingStatus; label: string; emptyTitle: string; empt
 
 const VALID_TAB_STATUSES = new Set<string>(TABS.map((tab) => tab.value));
 
-function formatPriceLabel(priceKurus: number | null): string {
-  if (priceKurus === null) return 'Fiyat belirtilmemiş';
-  if (priceKurus === 0) return 'Ücretsiz';
-  return money(priceKurus);
+function formatModeLabel(priceMode: string): string {
+  return priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız';
 }
 
 function actionSuccessMessage(action: StateAction): string {
@@ -87,7 +85,7 @@ function actionSuccessMessage(action: StateAction): string {
     case 'RESERVE':
       return 'İlan rezerve edildi.';
     case 'SOLD':
-      return 'İlan satıldı olarak işaretlendi.';
+      return 'Teslim tamamlandı.';
     case 'REOPEN':
       return 'İlan yeniden yayına açıldı.';
     case 'ARCHIVE':
@@ -230,7 +228,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight md:text-4xl">İlanlarım</h1>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            İlan durumlarını güncelle, anlaşma sonrası rezerve et veya satıldı olarak işaretle.
+            Talipleri gör, birini seç, kitabı ayır; teslim iki taraf da onaylayınca tamamlanır.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -382,7 +380,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                       </Link>
                     </h2>
                     <p className="mt-1 text-xl font-extrabold text-[var(--forest-deep)]">
-                      {formatPriceLabel(item.priceKurus)}
+                      {formatModeLabel(item.priceMode)}
                     </p>
                     {(item.courseName || item.departmentName) && (
                       <p className="mt-1 break-words text-xs text-[var(--muted)]">
@@ -456,15 +454,14 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                           <Clock size={16} aria-hidden="true" />
                           Rezerve et
                         </Button>
-                        <Button
+                        <ButtonLink
+                          href={`/ilan/${encodeURIComponent(item.id)}`}
                           variant="secondary"
                           size="sm"
-                          disabled={isBusy}
-                          onClick={() => void runStateAction(item.id, 'SOLD')}
                         >
                           <CheckCircle2 size={16} aria-hidden="true" />
-                          Satıldı
-                        </Button>
+                          Talipler ve teslim
+                        </ButtonLink>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -479,14 +476,10 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
 
                     {item.status === 'RESERVED' && (
                       <>
-                        <Button
-                          size="sm"
-                          disabled={isBusy}
-                          onClick={() => void runStateAction(item.id, 'SOLD')}
-                        >
+                        <ButtonLink href={`/ilan/${encodeURIComponent(item.id)}`} size="sm">
                           <CheckCircle2 size={16} aria-hidden="true" />
-                          Satıldı olarak işaretle
-                        </Button>
+                          Teslimi onayla
+                        </ButtonLink>
                         <Button
                           variant="secondary"
                           size="sm"

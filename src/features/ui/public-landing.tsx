@@ -38,10 +38,10 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
     <PageContainer className="campus-landing">
       <section className="campus-hero" aria-labelledby="campus-hero-title">
         <div className="campus-hero__copy">
-          <p className="campus-hero__eyebrow"><span /> Kampüs içi ikinci el</p>
+          <p className="campus-hero__eyebrow"><span /> Kampüs içi kitap paylaşımı</p>
           <h1 id="campus-hero-title">Kampüsünde keşfet,<br /> <em>anlaş, buluş.</em></h1>
           <p className="campus-hero__description">
-            Aradığın ders kitabını bul, teklifini konuş ve kampüste buluş.
+            Ders kitabını karşılıksız ver ya da takas et. İhtiyacın olan kitaba talip ol, kampüste buluş.
           </p>
           <div className="campus-hero__actions">
             <ButtonLink href="/kesfet">
@@ -68,7 +68,7 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
           <span className="campus-landing-shortcut__icon"><GraduationCap size={23} aria-hidden="true" /></span>
           <span>
             <strong>Öğrenci e-postasıyla giriş</strong>
-            <small>Teklif ver, mesajlaş, ilan yayınla</small>
+            <small>Talip ol, mesajlaş, ilan yayınla</small>
           </span>
           <ArrowRight size={17} className="campus-landing-shortcut__arrow" aria-hidden="true" />
         </Link>
@@ -79,7 +79,7 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
           <div className="campus-landing-section__header">
             <div>
               <h2 id="campus-sample-title">Örnek ilanlar</h2>
-              <p>Temsili örnekler. Gerçek kampüs ilanlarına göz atmak için Keşfet’e geç; teklif ve mesaj için öğrenci e-postanla giriş yap.</p>
+              <p>Temsili örnekler. Gerçek kampüs ilanlarına göz atmak için Keşfet’e geç; talip olmak ve mesaj için öğrenci e-postanla giriş yap.</p>
             </div>
             <ButtonLink href="/kesfet" variant="secondary">
               Kampüs ilanları <ArrowRight size={17} aria-hidden="true" />
@@ -91,7 +91,7 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
               <aside className="campus-landing-promo">
                 <BookOpen size={28} aria-hidden="true" />
                 <h3>Kitabın el değiştirsin.</h3>
-                <p>Artık kullanmadığın ders kitabını kampüsünde ilana çıkar.</p>
+                <p>Artık kullanmadığın ders kitabını ihtiyacı olana ver ya da takas et.</p>
                 <ButtonLink href="/ilan/yeni"><Plus size={18} aria-hidden="true" /> İlan ver</ButtonLink>
               </aside>
             )}

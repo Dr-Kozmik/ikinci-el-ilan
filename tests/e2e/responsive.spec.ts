@@ -108,8 +108,7 @@ test.describe('Responsive visual capture and layout invariants', () => {
           title: 'Termodinamik II — Responsive Örnek',
           description: 'Temiz kullanılmış ders kitabı, responsive ekran görüntüsü ve düzen kontrolü.',
           condition: 'LIKE_NEW',
-          priceMode: 'NEGOTIABLE',
-          priceKurus: 50000,
+          priceMode: 'SWAP',
           courseId: termoCourse?.id ?? null,
         },
       });

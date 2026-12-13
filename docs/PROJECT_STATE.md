@@ -1,5 +1,9 @@
 # Project state — 2026-12-06
 
+## Kampüs360 (2026-12-13, ADR-013)
+- Owner request: renamed to Kampüs360; books have no price (FREE giveaway or SWAP), members "Talip ol" (Offer with amount 0, no counters); two-sided handover (`/api/listings/[id]/delivery`, both confirmations => SOLD "Teslim edildi", manual SOLD removed); masked names ("M**** O****", real name never stored) and animal avatars; photo moderation (PENDING until a moderator approves at `/yonetim/fotograflar`). Student e-mail only was already enforced. Supersedes every price/offer/counteroffer/"satıldı" statement below.
+- Validation: typecheck, lint, unit 173/173, integration 201/201, build OK (Node 22, PostgreSQL 16). E2E specs updated but NOT run (need Mailpit + MinIO).
+
 ## Guest browsing G1 (2026-12-08, branch feat/guest-browsing)
 - Owner decision ADR-012: signed-out visitors browse /kesfet and /ilan/[id] read-only (ACTIVE listings of the default campus, no seller ids or viewer state, per-IP rate limit, noindex). This supersedes every "listings are members-only / visitors see only synthetic examples" line below, which describes the state before G1. Writes and all other member pages are unchanged. Forum guest access is a separate package.
 

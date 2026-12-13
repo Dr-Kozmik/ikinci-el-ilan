@@ -6,7 +6,6 @@ import type { Actor } from '@/lib/permissions';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import {
   assertNotBlocked,
-  formatTryFromKurus,
   isPrismaUniqueViolation,
   requireMemberConversation,
 } from '@/features/conversations/access';
@@ -99,26 +98,11 @@ export async function createOffer(
   const parsed = createOfferSchema.parse(input);
   await enforceRateLimit(RATE_LIMITS.offer, actor.userId);
 
-  if (parsed.previousOfferId) {
-    const previous = await db.offer.findFirst({
-      where: {
-        id: parsed.previousOfferId,
-        conversationId,
-        conversation: {
-          listing: { universityId: actor.universityId },
-          members: { some: { userId: actor.userId } },
-        },
-      },
-      select: { id: true },
-    });
-    assert(previous, 'OFFER_NOT_FOUND', 'Teklif bulunamadı.', 404);
-    return counterOffer(actor, parsed.previousOfferId, {
-      amountKurus: parsed.amountKurus,
-      clientOfferId: parsed.clientOfferId,
-    });
-  }
+  if (parsed.previousOfferId) throw counterDisabled();
 
-  const { amountKurus, clientOfferId } = parsed;
+  const { clientOfferId } = parsed;
+  // ADR-013: an interest request ("talip ol") has no amount.
+  const amountKurus = 0;
 
   try {
     return await db.$transaction(async (tx) => {
@@ -164,6 +148,19 @@ export async function createOffer(
       );
 
       await assertNotBlocked(tx, actor.userId, otherUserId);
+      assert(
+        conversation.buyerId === actor.userId,
+        'FORBIDDEN_OFFER_ACTION',
+        'Kendi ilanına talip olamazsın.',
+        403,
+      );
+
+      // One open request per member and listing: asking twice returns the existing one.
+      const open = await tx.offer.findFirst({
+        where: { conversationId, proposerId: actor.userId, status: { in: ['PENDING', 'ACCEPTED'] } },
+        select: offerSelect,
+      });
+      if (open) return toOfferDTO(open);
 
       const created = await tx.offer.create({
         data: {
@@ -187,8 +184,8 @@ export async function createOffer(
       const notification = await createNotificationRecord(tx, {
         userId: otherUserId,
         type: 'OFFER',
-        title: `${actor.displayName} yeni teklif gönderdi`,
-        body: `${listing.title} için ${formatTryFromKurus(amountKurus)} teklif geldi.`,
+        title: `${actor.displayName} kitabına talip oldu`,
+        body: `${listing.title} ilanına yeni bir talep geldi. Kabul edersen kitap bu kişiye ayrılır.`,
         href: `/mesajlar/${conversationId}`,
       });
 
@@ -230,163 +227,22 @@ export async function createOffer(
   }
 }
 
+/**
+ * Counteroffers do not exist since ADR-013: interest requests carry no amount, so there is nothing to negotiate.
+ * The route stays so older clients get a clear 409 instead of a 404.
+ */
 export async function counterOffer(
-  actor: Actor,
+  _actor: Actor,
   offerIdInput: string,
   input: CounterOfferInput,
 ): Promise<OfferDTO> {
-  const offerId = offerIdSchema.parse(offerIdInput);
-  const { amountKurus, clientOfferId } = counterOfferSchema.parse(input);
-  await enforceRateLimit(RATE_LIMITS.offer, actor.userId);
+  offerIdSchema.parse(offerIdInput);
+  counterOfferSchema.parse(input);
+  throw counterDisabled();
+}
 
-  try {
-    return await db.$transaction(async (tx) => {
-      const initial = await requireMemberOffer(tx, actor, offerId);
-
-      const existing = await tx.offer.findUnique({
-        where: {
-          conversationId_proposerId_clientOfferId: {
-            conversationId: initial.conversationId,
-            proposerId: actor.userId,
-            clientOfferId,
-          },
-        },
-        select: offerSelect,
-      });
-      if (existing) {
-        return toOfferDTO(existing);
-      }
-
-      assert(
-        initial.recipientId === actor.userId,
-        'FORBIDDEN_OFFER_ACTION',
-        'Yalnızca teklifi alan kişi karşı teklif yapabilir.',
-        403,
-      );
-
-      const locked = await lockListing(tx, initial.listingId);
-      assert(locked, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
-
-      const [listing, current] = await Promise.all([
-        tx.listing.findFirst({
-          where: { id: initial.listingId, universityId: actor.universityId },
-          select: { id: true, title: true, status: true, acceptedOfferId: true },
-        }),
-        tx.offer.findUnique({
-          where: { id: initial.id },
-          select: offerSelect,
-        }),
-      ]);
-
-      assert(listing, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
-      assert(current, 'OFFER_NOT_FOUND', 'Teklif bulunamadı.', 404);
-      assert(
-        listing.status === 'ACTIVE',
-        'LISTING_NOT_ACTIVE',
-        'Bu ilan için artık karşı teklif yapılamaz.',
-        409,
-      );
-      assert(
-        listing.acceptedOfferId === null,
-        'OFFER_ALREADY_ACCEPTED',
-        'Bu ilan için zaten kabul edilmiş bir teklif var.',
-        409,
-      );
-      assert(
-        current.status === 'PENDING',
-        'OFFER_NOT_PENDING',
-        'Bu teklif artık yanıtlanamaz.',
-        409,
-      );
-
-      await assertNotBlocked(tx, actor.userId, current.proposerId);
-
-      const superseded = await tx.offer.updateMany({
-        where: { id: current.id, status: 'PENDING' },
-        data: { status: 'SUPERSEDED' },
-      });
-      assert(
-        superseded.count === 1,
-        'OFFER_NOT_PENDING',
-        'Bu teklif artık yanıtlanamaz.',
-        409,
-      );
-
-      const created = await tx.offer.create({
-        data: {
-          listingId: listing.id,
-          conversationId: current.conversationId,
-          proposerId: actor.userId,
-          recipientId: current.proposerId,
-          amountKurus,
-          clientOfferId,
-          previousOfferId: current.id,
-          status: 'PENDING',
-        },
-        select: offerSelect,
-      });
-
-      await tx.conversation.update({
-        where: { id: current.conversationId },
-        data: { updatedAt: created.createdAt },
-      });
-
-      const dto = toOfferDTO(created);
-      const notification = await createNotificationRecord(tx, {
-        userId: current.proposerId,
-        type: 'OFFER',
-        title: `${actor.displayName} karşı teklif gönderdi`,
-        body: `${listing.title} için ${formatTryFromKurus(amountKurus)} karşı teklif geldi.`,
-        href: `/mesajlar/${current.conversationId}`,
-      });
-
-      await appendUserEvents(tx, [
-        {
-          userId: actor.userId,
-          type: 'offer.created',
-          payload: {
-            conversationId: current.conversationId,
-            listingId: listing.id,
-            offer: dto,
-            supersededOfferId: current.id,
-          },
-        },
-        {
-          userId: current.proposerId,
-          type: 'offer.created',
-          payload: {
-            conversationId: current.conversationId,
-            listingId: listing.id,
-            offer: dto,
-            supersededOfferId: current.id,
-          },
-        },
-        {
-          userId: current.proposerId,
-          type: 'notification.created',
-          payload: { notification },
-        },
-      ]);
-
-      return dto;
-    });
-  } catch (error) {
-    if (isPrismaUniqueViolation(error)) {
-      const existing = await db.offer.findFirst({
-        where: {
-          proposerId: actor.userId,
-          clientOfferId,
-          conversation: {
-            listing: { universityId: actor.universityId },
-            members: { some: { userId: actor.userId } },
-          },
-        },
-        select: offerSelect,
-      });
-      if (existing) return toOfferDTO(existing);
-    }
-    throw error;
-  }
+function counterDisabled() {
+  return new AppError('COUNTER_DISABLED', 'Kampüs360’ta fiyat yok; talebi kabul edebilir ya da reddedebilirsin.', 409);
 }
 
 export async function acceptOffer(actor: Actor, offerIdInput: string): Promise<OfferDTO> {
@@ -484,8 +340,8 @@ export async function acceptOffer(actor: Actor, offerIdInput: string): Promise<O
       const winnerNotification = await createNotificationRecord(tx, {
         userId: accepted.proposerId,
         type: 'OFFER',
-        title: `${actor.displayName} teklifini kabul etti`,
-        body: `${listing.title} için ${formatTryFromKurus(accepted.amountKurus)} teklifinde anlaşma sağlandı.`,
+        title: `${actor.displayName} talebini kabul etti`,
+        body: `${listing.title} kitabı sana verilecek. Buluşup teslim aldığında ilan sayfasından "Teslim aldım" de.`,
         href: `/mesajlar/${accepted.conversationId}`,
       });
 
@@ -562,8 +418,8 @@ export async function acceptOffer(actor: Actor, offerIdInput: string): Promise<O
           const rejectedNotification = await createNotificationRecord(tx, {
             userId: notifyUserId,
             type: 'OFFER',
-            title: 'İlan için başka bir teklif kabul edildi',
-            body: `${listing.title} ilanındaki bekleyen teklifin kapatıldı.`,
+            title: 'Kitap başka birine verildi',
+            body: `${listing.title} ilanındaki talebin kapatıldı.`,
             href: `/mesajlar/${otherOffer.conversationId}`,
           });
           pendingEvents.push({
@@ -633,8 +489,8 @@ export async function rejectOffer(actor: Actor, offerIdInput: string): Promise<O
     const notification = await createNotificationRecord(tx, {
       userId: current.proposerId,
       type: 'OFFER',
-      title: `${actor.displayName} teklifini reddetti`,
-      body: `${initial.listing.title} için ${formatTryFromKurus(current.amountKurus)} teklifin reddedildi.`,
+      title: `${actor.displayName} talebini reddetti`,
+      body: `${initial.listing.title} için talebin reddedildi.`,
       href: `/mesajlar/${current.conversationId}`,
     });
 
@@ -711,8 +567,8 @@ export async function withdrawOffer(actor: Actor, offerIdInput: string): Promise
     const notification = await createNotificationRecord(tx, {
       userId: current.recipientId,
       type: 'OFFER',
-      title: `${actor.displayName} teklifini geri çekti`,
-      body: `${initial.listing.title} için ${formatTryFromKurus(current.amountKurus)} teklifi geri çekildi.`,
+      title: `${actor.displayName} talebini geri çekti`,
+      body: `${initial.listing.title} için talep geri çekildi.`,
       href: `/mesajlar/${current.conversationId}`,
     });
 
@@ -805,7 +661,7 @@ export async function cancelOffer(actor: Actor, offerIdInput: string): Promise<O
       userId: otherUserId,
       type: 'OFFER',
       title: `${actor.displayName} anlaşmayı iptal etti`,
-      body: `${listing.title} için ${formatTryFromKurus(current.amountKurus)} anlaşması iptal edildi.`,
+      body: `${listing.title} için anlaşma iptal edildi.`,
       href: `/mesajlar/${current.conversationId}`,
     });
 

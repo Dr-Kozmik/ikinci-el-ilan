@@ -44,7 +44,7 @@ afterAll(async () => {
 function listing() {
   return db.listing.create({
     data: { universityId, sellerId, title: 'Ders kitabı', description: 'Örnek', condition: 'GOOD',
-      priceMode: 'NEGOTIABLE', priceKurus: 50000, status: 'ACTIVE' },
+      priceMode: 'SWAP', priceKurus: 0, status: 'ACTIVE' },
   });
 }
 
@@ -70,7 +70,7 @@ it('enforces kuruş checks and keeps offer and read pointers inside their conver
   const first = await conversation();
   const second = await conversation();
   const offer = { ...first, proposerId: buyerId, recipientId: sellerId, clientOfferId: 'bid', amountKurus: 40000 };
-  await expect(db.offer.create({ data: { ...offer, amountKurus: 0 } })).rejects.toThrow(/Offer_amount_positive/);
+  await expect(db.offer.create({ data: { ...offer, amountKurus: -1 } })).rejects.toThrow(/Offer_amount_nonnegative/);
   await expect(db.offer.create({ data: { ...offer, listingId: second.listingId } })).rejects.toMatchObject({ code: 'P2003' });
   const created = await db.offer.create({ data: offer });
   await expect(db.offer.create({ data: offer })).rejects.toMatchObject({ code: 'P2002' });
@@ -83,9 +83,15 @@ it('enforces kuruş checks and keeps offer and read pointers inside their conver
     where: { conversationId_userId: { conversationId: first.conversationId, userId: sellerId } },
     data: { lastReadMessageId: message.id },
   })).rejects.toMatchObject({ code: 'P2003' });
-  await expect(db.listing.update({ where: { id: first.listingId }, data: { priceKurus: 0 } }))
+  // ADR-013: books carry no price; legacy priced modes are rejected.
+  await expect(db.listing.update({ where: { id: first.listingId }, data: { priceKurus: 100 } }))
+    .rejects.toThrow(/Listing_price_check/);
+  await expect(db.listing.update({ where: { id: first.listingId }, data: { priceMode: 'FIXED' } }))
     .rejects.toThrow(/Listing_price_check/);
   await db.listing.update({ where: { id: first.listingId }, data: { priceMode: 'FREE', priceKurus: 0 } });
+  // Handover timestamps only on an agreement
+  await expect(db.offer.update({ where: { id: created.id }, data: { deliveredAt: new Date() } }))
+    .rejects.toThrow(/Offer_delivery_on_agreement/);
 });
 
 it('allows exactly one competing acceptance per listing and frees the slot on cancellation', async () => {

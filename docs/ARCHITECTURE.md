@@ -1,4 +1,5 @@
 # Architecture / product contract
+> Since ADR-013 (2026-12-13) the product is **Kampüs360**: no prices (giveaway or swap), interest requests instead of price offers, two-sided handover, masked names with animal avatars and moderated photos. Where this file mentions prices, offers, counteroffers or the name kampüs., ADR-013 wins.
 ## Scope
 Campus-only secondhand listings, Akdeniz University pilot, textbooks first. Signed-out visitors may browse ACTIVE campus listings read-only (ADR-012); verified email members additionally make offers, message, favorite and publish. Users negotiate and meet in public campus areas; no payment, cart, order, commission, shipping or guarantees. Working name kampüs. not official university service. Other categories, multiple campus activation, push, phone/Gmail and documentary student verification deferred. Favoriting, reservation, moderation in V1. Since the December 2026 plan (docs/AUDIT-2026-12.md): members-only campus forum (ADR-010), admin panel with USER/MODERATOR/ADMIN roles and append-only audit log (ADR-011), account deletion requests, platform hardening.
 ## Stack and boundaries

@@ -34,7 +34,7 @@ test.beforeAll(async () => {
     sellerId = seller.id;
     const base = {
       universityId: campus.id, sellerId, description: 'Temiz, not alınmamış nüsha.', condition: 'GOOD' as const,
-      priceMode: 'FIXED' as const, priceKurus: 30000,
+      priceMode: 'SWAP' as const, priceKurus: 0,
     };
     activeId = (await db.listing.create({ data: { ...base, title: activeTitle, status: 'ACTIVE' }, select: { id: true } })).id;
     draftId = (await db.listing.create({ data: { ...base, title: draftTitle, status: 'DRAFT' }, select: { id: true } })).id;
@@ -82,7 +82,7 @@ test.describe('Guest browsing', () => {
     await page.waitForURL(new RegExp(`/ilan/${activeId}$`));
     await expect(page.getByRole('heading', { level: 1, name: activeTitle })).toBeVisible();
     await expect(page.getByText('Mehmet S.')).toBeVisible();
-    for (const label of [/Mesaj gönder/, /Teklif ver(?!mek)/, /^Kaydet/, /İlanı bildir/, /İlanı düzenle/]) {
+    for (const label of [/Mesaj gönder/, /Talip ol(?!mak)/, /^Kaydet/, /İlanı bildir/, /İlanı düzenle/]) {
       await expect(page.getByRole('button', { name: label })).toHaveCount(0);
     }
     await expect(page.locator('a[href^="/profil"]')).toHaveCount(0);

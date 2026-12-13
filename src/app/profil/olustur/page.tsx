@@ -35,7 +35,7 @@ export default async function CreateProfilePage({
   return (
     <AccountFrame title="Kampüs profilini oluştur">
       <p className="text-sm text-[var(--muted)]">
-        İlan yayınlamak ve kampüs içi mesajlaşmak için görünen adını belirle.
+        İlan yayınlamak ve kampüs içi mesajlaşmak için profilini oluştur. Adın gizli kalır, bir avatar seçersin.
       </p>
       <ProfileOnboardingForm departments={departments} nextPath={nextPath} />
     </AccountFrame>

@@ -23,10 +23,30 @@ enum ListingCondition {
   FAIR
 }
 
+/// FIXED and NEGOTIABLE are legacy values (Kampüs360 books have no price); new listings use FREE (karşılıksız) or SWAP (takas).
 enum PriceMode {
   FIXED
   NEGOTIABLE
   FREE
+  SWAP
+}
+
+enum ImageModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Animal avatars replace profile photos (no personal photo upload).
+enum Avatar {
+  CAT
+  DOG
+  PENGUIN
+  FOX
+  OWL
+  RABBIT
+  BEAR
+  PANDA
 }
 
 enum ListingStatus {
@@ -136,6 +156,7 @@ model User {
   auditLogs         AuditLog[]               @relation("AuditActor")
   deletionRequests  AccountDeletionRequest[] @relation("DeletionRequester")
   deletionsResolved AccountDeletionRequest[] @relation("DeletionResolver")
+  imagesReviewed    ListingImage[]           @relation("ImageReviewer")
 }
 
 model Session {
@@ -227,7 +248,9 @@ model Profile {
   userId          String      @unique
   universityId    String
   departmentId    String?
+  /// Stored already masked ("M**** O****"); the real name is never persisted.
   displayName     String
+  avatar          Avatar      @default(CAT)
   emailVerifiedAt DateTime?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -299,12 +322,18 @@ model ListingImage {
   listingId  String
   storageKey String   @unique
   order      Int
-  mimeType   String
-  sizeBytes  Int
-  createdAt  DateTime @default(now())
-  listing    Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  mimeType         String
+  sizeBytes        Int
+  /// Only APPROVED photos are shown to anyone but the owner and moderators.
+  moderationStatus ImageModerationStatus @default(PENDING)
+  reviewedAt       DateTime?
+  reviewedById     String?
+  createdAt        DateTime              @default(now())
+  listing          Listing               @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reviewedBy       User?                 @relation("ImageReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@unique([listingId, order])
+  @@index([moderationStatus, createdAt, id])
 }
 
 model Favorite {
@@ -377,6 +406,9 @@ model Offer {
   clientOfferId   String
   previousOfferId String?
   status          OfferStatus  @default(PENDING)
+  /// Two-sided handover: the giver marks delivered, the receiver marks received; both set = listing SOLD.
+  deliveredAt     DateTime?
+  receivedAt      DateTime?
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
   listing         Listing      @relation("ListingOffers", fields: [listingId], references: [id], onDelete: Restrict)
