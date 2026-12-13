@@ -54,8 +54,8 @@ function listing(universityId: string, sellerId: string, title: string, status: 
   return db.listing.create({
     data: {
       universityId, sellerId, title, description: `${title} açıklaması`, condition: 'GOOD',
-      priceMode: 'FIXED', priceKurus: 25000, status,
-      images: { create: { storageKey: `listings/${run}-${title}.webp`, order: 0, mimeType: 'image/webp', sizeBytes: 10 } },
+      priceMode: 'SWAP', priceKurus: 0, status,
+      images: { create: { storageKey: `listings/${run}-${title}.webp`, order: 0, mimeType: 'image/webp', sizeBytes: 10, moderationStatus: 'APPROVED' } },
     },
     select: { id: true, images: { select: { id: true } } },
   });
@@ -112,7 +112,7 @@ describe('searchListings as a guest', () => {
     const page = await searchListings(guest, { limit: 50 });
     const [card] = page.items;
     expect(Object.keys(JSON.parse(JSON.stringify(card))).sort()).toEqual(
-      ['condition', 'id', 'imageUrl', 'priceKurus', 'sellerName', 'status', 'title'].sort(),
+      ['condition', 'id', 'imageUrl', 'priceMode', 'sellerName', 'status', 'title'].sort(),
     );
     expect(card.sellerName).toBe('Satıcı');
     const json = JSON.stringify(page);

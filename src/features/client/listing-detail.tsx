@@ -1,16 +1,25 @@
 'use client';
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {ArrowLeft,Heart,MessageCircle,Flag,ShieldCheck,BookOpen,MapPin} from 'lucide-react';
+import {ArrowLeft,Heart,MessageCircle,Flag,ShieldCheck,BookOpen,MapPin,HandHeart,Repeat,Check,PackageCheck} from 'lucide-react';
 import {Button,ButtonLink,PageContainer,StatusBadge} from '@/components/ui';
 import {GuestLoginCta} from '@/components/guest-cta';
-import {request,money} from './api';
+import {request} from './api';
+import {avatarInfo} from '@/features/profiles/identity';
 import {useResource,ResourceError} from './resource';
-type Detail={id:string;title:string;description:string;priceKurus:number;condition:string;priceMode:string;status:string;courseName?:string;departmentName?:string;sellerName?:string;isOwner?:boolean;isFavorite?:boolean;canMessage?:boolean;hasAcceptedOffer?:boolean;images:{id:string;imageUrl:string;order:number}[]};
+type RequestStatus='PENDING'|'ACCEPTED'|'REJECTED'|'WITHDRAWN'|'SUPERSEDED'|'CANCELED';
+type Detail={id:string;title:string;description:string;condition:string;priceMode:'FREE'|'SWAP';status:string;courseName?:string;departmentName?:string;sellerName?:string;sellerAvatar?:string;isOwner?:boolean;isFavorite?:boolean;canMessage?:boolean;hasAcceptedOffer?:boolean;
+ myRequest?:{offerId:string;conversationId:string;status:RequestStatus}|null;
+ requests?:{offerId:string;conversationId:string;requesterName:string;requesterAvatar:string;status:RequestStatus;createdAt:string}[];
+ delivery?:{role:'GIVER'|'RECEIVER';conversationId:string;otherName:string;deliveredAt:string|null;receivedAt:string|null}|null;
+ images:{id:string;imageUrl:string;order:number;moderationStatus?:'PENDING'|'APPROVED'|'REJECTED'}[]};
+function Avatar({value,size='md'}:{value?:string;size?:'sm'|'md'}){const a=avatarInfo(value);return <span role="img" aria-label={`${a.label} avatarı`} className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[#eaf3cc] ${size==='sm'?'h-9 w-9 text-lg':'h-12 w-12 text-2xl'}`}>{a.emoji}</span>;}
 export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'member'|'guest'}){
  const guest=viewerKind==='guest';
- const {data:d,error,loading,refresh}=useResource<Detail>(`/api/listings/${id}`);const router=useRouter();const [selected,setSelected]=useState(0);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [reportDone,setReportDone]=useState('');
+ const {data:d,error,loading,refresh}=useResource<Detail>(`/api/listings/${id}`);const router=useRouter();const [selected,setSelected]=useState(0);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [reportDone,setReportDone]=useState('');const [swapNote,setSwapNote]=useState('');
  async function action(fn:()=>Promise<unknown>){setBusy(true);setNotice('');try{await fn();await refresh();}catch(e){setNotice(e instanceof Error?e.message:'İşlem tamamlanamadı.');}finally{setBusy(false);}}
+ async function requestBook(){if(!d)return;setBusy(true);setNotice('');try{const c=await request<{id:string}>('/api/conversations',{method:'POST',body:JSON.stringify({listingId:id})});await request(`/api/conversations/${c.id}/offers`,{method:'POST',body:JSON.stringify({clientOfferId:crypto.randomUUID()})});const note=swapNote.trim();if(note)await request(`/api/conversations/${c.id}/messages`,{method:'POST',body:JSON.stringify({body:`Takas önerim: ${note}`,clientMessageId:crypto.randomUUID()})});setSwapNote('');await refresh();}catch(e){setNotice(e instanceof Error?e.message:'Talep gönderilemedi.');}finally{setBusy(false);}}
+ function stateAction(next:'RESERVE'|'REOPEN'|'ARCHIVE'){return action(()=>request(`/api/listings/${id}/state`,{method:'POST',body:JSON.stringify({action:next})}));}
  async function chat(){setBusy(true);try{const c=await request<{id:string}>('/api/conversations',{method:'POST',body:JSON.stringify({listingId:id})});router.push(`/mesajlar/${c.id}`);}catch(e){setNotice(e instanceof Error?e.message:'Sohbet açılamadı.');setBusy(false);}}
   return (
     <PageContainer>
@@ -42,8 +51,10 @@ export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'m
                       <span>Henüz fotoğraf eklenmedi</span>
                     </div>
                   )}
-                  <div className="absolute top-4 left-4">
+                  <div className="absolute top-4 left-4 flex flex-wrap gap-2">
                     <StatusBadge status={d.status} />
+                    {d.images[selected]?.moderationStatus === 'PENDING' && <StatusBadge label="Fotoğraf onay bekliyor" tone="attention" />}
+                    {d.images[selected]?.moderationStatus === 'REJECTED' && <StatusBadge label="Fotoğraf reddedildi" tone="negative" />}
                   </div>
                 </div>
                 {d.images.length > 1 && (
@@ -71,15 +82,14 @@ export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'m
                 <h1 className="mt-3 text-3xl md:text-4xl font-extrabold tracking-tight leading-tight">
                   {d.title || 'İsimsiz taslak'}
                 </h1>
-                <p className="mt-5 text-4xl font-extrabold">
-                  {d.priceKurus === 0 ? 'Ücretsiz' : money(d.priceKurus)}
+                <p className="mt-5 flex items-center gap-3 text-3xl font-extrabold">
+                  {d.priceMode === 'SWAP' ? <Repeat size={30} aria-hidden="true" /> : <HandHeart size={30} aria-hidden="true" />}
+                  {d.priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız'}
                 </p>
                 <p className="mt-2 text-sm text-[var(--muted)]">
-                  {d.priceMode === 'NEGOTIABLE'
-                    ? 'Teklife açık'
-                    : d.priceMode === 'FIXED'
-                      ? 'Sabit fiyat'
-                      : 'Paylaşmak güzeldir.'}
+                  {d.priceMode === 'SWAP'
+                    ? 'Kitap sahibi karşılığında başka bir kitap istiyor. Talip olurken neyi önerdiğini yaz.'
+                    : 'Kitap ihtiyacı olan birine hediye ediliyor. Talip ol, sahibi birini seçsin.'}
                 </p>
                 <div className="mt-6 flex flex-wrap gap-2">
                   <span className="rounded-full bg-[var(--surface)] px-4 py-2 text-sm">
@@ -92,7 +102,7 @@ export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'m
                   )}
                 </div>
                 <div className="my-7 border-y border-gray-200 py-5">
-                  <p className="font-bold">{d.sellerName ?? 'Kampüs üyesi'}</p>
+                  <p className="flex items-center gap-3 font-bold"><Avatar value={d.sellerAvatar} />{d.sellerName ?? 'Kampüs üyesi'}</p>
                   <p className="mt-2 text-sm text-[var(--forest)] flex items-center gap-2">
                     <ShieldCheck size={18} />
                     Öğrenci e-postası doğrulandı
@@ -104,99 +114,153 @@ export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'m
                 <div className="flex flex-wrap gap-3">
                   {guest ? (
                     <GuestLoginCta next={`/ilan/${id}`} className="w-full">
-                      Teklif vermek veya mesaj göndermek için giriş yap.
+                      Kitaba talip olmak veya mesaj göndermek için giriş yap.
                     </GuestLoginCta>
                   ) : d.isOwner ? (
                     <>
-                      <ButtonLink href={`/ilan/${id}/duzenle`}>İlanı düzenle</ButtonLink>
+                      {['DRAFT', 'ACTIVE'].includes(d.status) && <ButtonLink href={`/ilan/${id}/duzenle`}>İlanı düzenle</ButtonLink>}
                       {d.status === 'ACTIVE' && d.hasAcceptedOffer && (
-                        <Button
-                          disabled={busy}
-                          onClick={() =>
-                            action(() =>
-                              request(`/api/listings/${id}/state`, {
-                                method: 'POST',
-                                body: JSON.stringify({ action: 'RESERVE' }),
-                              }),
-                            )
-                          }
-                        >
-                          Rezerve et
+                        <Button disabled={busy} onClick={() => stateAction('RESERVE')}>
+                          Kitabı ayır
                         </Button>
                       )}
-                      {['ACTIVE', 'RESERVED'].includes(d.status) && (
-                        <Button
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() =>
-                            action(() =>
-                              request(`/api/listings/${id}/state`, {
-                                method: 'POST',
-                                body: JSON.stringify({ action: 'SOLD' }),
-                              }),
-                            )
-                          }
-                        >
-                          Satıldı olarak işaretle
-                        </Button>
-                      )}
-                      {(d.status === 'RESERVED' || d.hasAcceptedOffer) && (
-                        <Button
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() =>
-                            action(() =>
-                              request(`/api/listings/${id}/state`, {
-                                method: 'POST',
-                                body: JSON.stringify({ action: 'REOPEN' }),
-                              }),
-                            )
-                          }
-                        >
+                      {(d.status === 'RESERVED' || (d.status === 'ACTIVE' && d.hasAcceptedOffer)) && (
+                        <Button variant="secondary" disabled={busy} onClick={() => stateAction('REOPEN')}>
                           Anlaşmayı iptal et / yeniden aç
                         </Button>
                       )}
                       {['ACTIVE', 'DRAFT'].includes(d.status) && !d.hasAcceptedOffer && (
+                        <Button variant="ghost" disabled={busy} onClick={() => stateAction('ARCHIVE')}>
+                          Arşivle
+                        </Button>
+                      )}
+                    </>
+                  ) : d.myRequest ? (
+                    <div className="w-full space-y-3">
+                      <p role="status" className="rounded-lg bg-[#eaf3cc] p-3 font-semibold text-[#233512]">
+                        {d.myRequest.status === 'ACCEPTED'
+                          ? 'Talebin kabul edildi. Kitap sana verilecek.'
+                          : 'Talip oldun. Kitap sahibinin seçmesini bekliyorsun.'}
+                      </p>
+                      <ButtonLink href={`/mesajlar/${d.myRequest.conversationId}`} variant="secondary">
+                        <MessageCircle size={19} />
+                        Sohbete git
+                      </ButtonLink>
+                    </div>
+                  ) : (
+                    <div className="w-full space-y-3">
+                      {d.priceMode === 'SWAP' && d.canMessage && (
+                        <label className="block text-sm font-semibold">
+                          Karşılığında önerdiğin kitap (isteğe bağlı)
+                          <input
+                            value={swapNote}
+                            onChange={(e) => setSwapNote(e.target.value)}
+                            maxLength={300}
+                            placeholder="Örn. Fizik I, Serway, temiz"
+                            className="campus-input mt-2 w-full"
+                          />
+                        </label>
+                      )}
+                      <div className="flex flex-wrap gap-3">
+                        <Button disabled={busy || !d.canMessage} onClick={requestBook}>
+                          <HandHeart size={19} />
+                          Talip ol
+                        </Button>
+                        <Button variant="secondary" disabled={busy || !d.canMessage} onClick={chat}>
+                          <MessageCircle size={19} />
+                          Mesaj gönder
+                        </Button>
                         <Button
                           variant="ghost"
                           disabled={busy}
                           onClick={() =>
                             action(() =>
-                              request(`/api/listings/${id}/state`, {
-                                method: 'POST',
-                                body: JSON.stringify({ action: 'ARCHIVE' }),
+                              request(`/api/favorites/${id}`, {
+                                method: 'PUT',
+                                body: JSON.stringify({ favorite: !d.isFavorite }),
                               }),
                             )
                           }
                         >
-                          Arşivle
+                          <Heart size={19} fill={d.isFavorite ? 'currentColor' : 'none'} />
+                          {d.isFavorite ? 'Kaydedildi' : 'Kaydet'}
                         </Button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <Button disabled={busy || !d.canMessage} onClick={chat}>
-                        <MessageCircle size={19} />
-                        Mesaj gönder / teklif ver
-                      </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {!guest && d.delivery && (
+                  <section aria-labelledby="delivery-title" className="mt-6 rounded-xl border border-gray-200 p-4">
+                    <h2 id="delivery-title" className="flex items-center gap-2 font-bold">
+                      <PackageCheck size={20} aria-hidden="true" />
+                      Teslim onayı
+                    </h2>
+                    <p className="mt-1 text-sm text-[var(--muted)]">
+                      {d.delivery.role === 'GIVER'
+                        ? `Kitabı ${d.delivery.otherName} alacak.`
+                        : `Kitabı ${d.delivery.otherName} verecek.`}{' '}
+                      Teslim, iki taraf da onaylayınca tamamlanır.
+                    </p>
+                    <ul className="mt-3 space-y-2 text-sm">
+                      <li className="flex items-center gap-2">
+                        <Check size={16} className={d.delivery.deliveredAt ? 'text-[var(--forest)]' : 'text-gray-300'} aria-hidden="true" />
+                        Veren: {d.delivery.deliveredAt ? 'teslim ettim dedi' : 'onay bekleniyor'}
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check size={16} className={d.delivery.receivedAt ? 'text-[var(--forest)]' : 'text-gray-300'} aria-hidden="true" />
+                        Alan: {d.delivery.receivedAt ? 'teslim aldım dedi' : 'onay bekleniyor'}
+                      </li>
+                    </ul>
+                    {d.status !== 'SOLD' && (d.delivery.role === 'GIVER' ? !d.delivery.deliveredAt : !d.delivery.receivedAt) && (
                       <Button
-                        variant="secondary"
+                        className="mt-3"
                         disabled={busy}
                         onClick={() =>
                           action(() =>
-                            request(`/api/favorites/${id}`, {
-                              method: 'PUT',
-                              body: JSON.stringify({ favorite: !d.isFavorite }),
+                            request(`/api/listings/${id}/delivery`, {
+                              method: 'POST',
+                              body: JSON.stringify({ action: d.delivery?.role === 'GIVER' ? 'DELIVERED' : 'RECEIVED' }),
                             }),
                           )
                         }
                       >
-                        <Heart size={19} fill={d.isFavorite ? 'currentColor' : 'none'} />
-                        {d.isFavorite ? 'Kaydedildi' : 'Kaydet'}
+                        {d.delivery.role === 'GIVER' ? 'Teslim ettim' : 'Teslim aldım'}
                       </Button>
-                    </>
-                  )}
-                </div>
+                    )}
+                    {d.status === 'SOLD' && (
+                      <p className="mt-3 rounded-lg bg-[#eaf3cc] p-3 font-semibold text-[#233512]">Teslim tamamlandı.</p>
+                    )}
+                  </section>
+                )}
+                {!guest && d.isOwner && (d.requests?.length ?? 0) > 0 && (
+                  <section aria-labelledby="requests-title" className="mt-6">
+                    <h2 id="requests-title" className="font-bold">Talip olanlar ({d.requests?.length})</h2>
+                    <ul className="mt-3 space-y-2">
+                      {d.requests?.map((r) => (
+                        <li key={r.offerId} className="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--surface)] p-3">
+                          <Avatar value={r.requesterAvatar} size="sm" />
+                          <span className="font-semibold">{r.requesterName}</span>
+                          <StatusBadge status={r.status} />
+                          <span className="ml-auto flex flex-wrap gap-2">
+                            {r.status === 'PENDING' && d.status === 'ACTIVE' && !d.hasAcceptedOffer && (
+                              <>
+                                <Button size="sm" disabled={busy} onClick={() => action(() => request(`/api/offers/${r.offerId}/accept`, { method: 'POST' }))}>
+                                  Bu kişiye ver
+                                </Button>
+                                <Button size="sm" variant="secondary" disabled={busy} onClick={() => action(() => request(`/api/offers/${r.offerId}/reject`, { method: 'POST' }))}>
+                                  Reddet
+                                </Button>
+                              </>
+                            )}
+                            <ButtonLink size="sm" variant="ghost" href={`/mesajlar/${r.conversationId}`}>
+                              Mesajlar
+                            </ButtonLink>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
                 {notice && (
                   <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-red-800">
                     {notice}

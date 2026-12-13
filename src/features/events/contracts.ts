@@ -96,6 +96,8 @@ export type ListingUpdatedPayload = {
   status: ListingStatus;
   acceptedOfferId: string | null;
   canceledOfferId?: string | null;
+  deliveredAt?: string | null;
+  receivedAt?: string | null;
 };
 
 export type NotificationCreatedPayload = {

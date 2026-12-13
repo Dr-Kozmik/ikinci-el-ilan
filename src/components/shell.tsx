@@ -14,8 +14,8 @@ export function Shell({ children }: ShellProps) {
       <a href="#ana-icerik" className="campus-skip-link">Ana içeriğe geç</a>
       <header className="campus-header">
         <PageContainer className="campus-header__body">
-          <Link href="/" className="campus-wordmark" aria-label="kampüs. ana sayfa">
-            kampüs<span>.</span>
+          <Link href="/" className="campus-wordmark" aria-label="Kampüs360 ana sayfa">
+            Kampüs<span>360</span>
           </Link>
           <Link href="/kesfet" className="campus-location">
             <University size={19} aria-hidden="true" />

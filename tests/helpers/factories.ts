@@ -166,8 +166,8 @@ export function createFactories(db: PrismaClient, run: string = randomUUID().sli
         title: options.title ?? `Ders kitabı ${next()}`,
         description: 'Test ilanı',
         condition: 'GOOD',
-        priceMode: 'NEGOTIABLE',
-        priceKurus: 50000,
+        priceMode: 'SWAP',
+        priceKurus: 0,
         status: options.status ?? 'ACTIVE',
       },
     });

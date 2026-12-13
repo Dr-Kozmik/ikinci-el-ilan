@@ -1,6 +1,7 @@
 import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { requireStaff } from '@/features/admin/access';
 import { getAdminStats } from '@/features/admin/stats';
+import { countPendingImages } from '@/features/admin/images';
 import { AdminHeader } from '@/features/admin/ui';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ function Stat({ label, value, href }: { label: string; value: number; href?: str
 
 export default async function AdminHome() {
   const { actor } = await requireStaff('/yonetim');
-  const view = await getAdminStats(actor);
+  const [view, pendingImages] = await Promise.all([getAdminStats(actor), countPendingImages(actor)]);
   const s = view.stats;
   const open = s.openReports + s.inReviewReports;
   return (
@@ -25,6 +26,7 @@ export default async function AdminHome() {
       <AdminHeader title="Yönetim özeti" description="Kampüsün gerçek veritabanı sayıları. Tahmin veya örnek veri yok." />
       <h2 className="adm-h2">Bekleyen işler</h2>
       <ul className="adm-stats">
+        <Stat label="Onay bekleyen fotoğraf" value={pendingImages} href="/yonetim/fotograflar" />
         <Stat label="Açık rapor" value={s.openReports} href="/yonetim/raporlar" />
         <Stat label="İncelenen rapor" value={s.inReviewReports} href="/yonetim/raporlar" />
         {view.scope === 'admin' && <Stat label="Açık silme talebi" value={view.stats.openDeletionRequests} href="/yonetim/silme-talepleri" />}
@@ -47,7 +49,7 @@ export default async function AdminHome() {
           <ul className="adm-stats">
             <Stat label="Yeni ilan" value={view.stats.last7Days.newListings} />
             <Stat label="Mesaj" value={view.stats.last7Days.messages} />
-            <Stat label="Teklif" value={view.stats.last7Days.offers} />
+            <Stat label="Talep" value={view.stats.last7Days.offers} />
             <Stat label="Yeni konu" value={view.stats.last7Days.forumTopics} />
             <Stat label="Yeni yanıt" value={view.stats.last7Days.forumPosts} />
           </ul>

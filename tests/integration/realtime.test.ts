@@ -36,7 +36,7 @@ const {
   markNotificationRead,
 } = await import('@/features/notifications/service');
 const { listUserEvents } = await import('@/features/events/service');
-const { changeListingState } = await import('@/features/listings/service');
+const { changeListingState, confirmListingDelivery } = await import('@/features/listings/service');
 const { listBlocks, setBlock } = await import('@/features/moderation/service');
 const { searchListings } = await import('@/features/search/service');
 
@@ -88,8 +88,8 @@ function createActiveListing(sellerId: string, title = 'Termodinamik II Ders Kit
       title,
       description: 'Temiz kullanılmış kampüs ders kitabı.',
       condition: 'GOOD',
-      priceMode: 'NEGOTIABLE',
-      priceKurus: 50000,
+      priceMode: 'FREE',
+      priceKurus: 0,
       status: 'ACTIVE',
     },
   });
@@ -164,7 +164,6 @@ describe('realtime messaging, offers, notifications, and events integration', ()
       clientMessageId: randomUUID(),
     });
     const offer = await createOffer(buyerA, conversationId, {
-      amountKurus: 40000,
       clientOfferId: randomUUID(),
     });
 
@@ -186,7 +185,6 @@ describe('realtime messaging, offers, notifications, and events integration', ()
       });
       await expect(
         createOffer(unauthorized, conversationId, {
-          amountKurus: 35000,
           clientOfferId: randomUUID(),
         }),
       ).rejects.toMatchObject({ status: 404 });
@@ -204,7 +202,7 @@ describe('realtime messaging, offers, notifications, and events integration', ()
           amountKurus: 42000,
           clientOfferId: randomUUID(),
         }),
-      ).rejects.toMatchObject({ status: 404 });
+      ).rejects.toMatchObject({ status: 409, code: 'COUNTER_DISABLED' });
     }
 
     // Ensure listConversations never leaks private emails
@@ -247,88 +245,58 @@ describe('realtime messaging, offers, notifications, and events integration', ()
     expect(await db.message.count({ where: { conversationId } })).toBe(1);
   });
 
-  it('handles counteroffer role flip, authorization checks, and concurrent double accept (one success, one 409)', async () => {
+  it('handles interest requests: no amount, no counters, one open request each, concurrent accept (one success, one 409)', async () => {
     const listing = await createActiveListing(seller.userId, 'Termodinamik II');
     const [convA, convB] = await Promise.all([
       createOrGetConversation(buyerA, listing.id),
       createOrGetConversation(buyerB, listing.id),
     ]);
 
-    const offerA1 = await createOffer(buyerA, convA.id, {
-      amountKurus: 40000,
-      clientOfferId: randomUUID(),
-    });
-    expect(offerA1.status).toBe('PENDING');
-    expect(offerA1.proposerId).toBe(buyerA.userId);
-    expect(offerA1.recipientId).toBe(seller.userId);
+    const requestA = await createOffer(buyerA, convA.id, { clientOfferId: randomUUID() });
+    expect(requestA.status).toBe('PENDING');
+    expect(requestA.amountKurus).toBe(0);
+    expect(requestA.proposerId).toBe(buyerA.userId);
+    expect(requestA.recipientId).toBe(seller.userId);
 
-    // Proposer cannot accept, reject, or counter own offer; recipient cannot withdraw
-    await expect(acceptOffer(buyerA, offerA1.id)).rejects.toMatchObject({ status: 403 });
-    await expect(rejectOffer(buyerA, offerA1.id)).rejects.toMatchObject({ status: 403 });
+    // Asking twice returns the open request instead of creating another one
+    const again = await createOffer(buyerA, convA.id, { clientOfferId: randomUUID() });
+    expect(again.id).toBe(requestA.id);
+
+    // The owner cannot request their own book; counters no longer exist
+    await expect(createOffer(seller, convA.id, { clientOfferId: randomUUID() })).rejects.toMatchObject({ status: 403 });
     await expect(
-      counterOffer(buyerA, offerA1.id, {
-        amountKurus: 41000,
-        clientOfferId: randomUUID(),
-      }),
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(withdrawOffer(seller, offerA1.id)).rejects.toMatchObject({ status: 403 });
+      counterOffer(seller, requestA.id, { amountKurus: 45000, clientOfferId: randomUUID() }),
+    ).rejects.toMatchObject({ status: 409, code: 'COUNTER_DISABLED' });
 
-    // Seller counters buyerA -> previous offer becomes SUPERSEDED and recipient flips to buyerA
-    const counterA = await counterOffer(seller, offerA1.id, {
-      amountKurus: 45000,
-      clientOfferId: randomUUID(),
-    });
-    expect(counterA.previousOfferId).toBe(offerA1.id);
-    expect(counterA.proposerId).toBe(seller.userId);
-    expect(counterA.recipientId).toBe(buyerA.userId);
-    expect(
-      (await db.offer.findUniqueOrThrow({ where: { id: offerA1.id } })).status,
-    ).toBe('SUPERSEDED');
+    // Requester cannot accept or reject own request; owner cannot withdraw it
+    await expect(acceptOffer(buyerA, requestA.id)).rejects.toMatchObject({ status: 403 });
+    await expect(rejectOffer(buyerA, requestA.id)).rejects.toMatchObject({ status: 403 });
+    await expect(withdrawOffer(seller, requestA.id)).rejects.toMatchObject({ status: 403 });
 
-    // BuyerB also makes a competing offer on the exact same listing
-    const offerB = await createOffer(buyerB, convB.id, {
-      amountKurus: 46000,
-      clientOfferId: randomUUID(),
-    });
+    const requestB = await createOffer(buyerB, convB.id, { clientOfferId: randomUUID() });
 
-    // Competing concurrent accepts: buyerA accepts seller's counteroffer while seller accepts buyerB's offer
     const results = await Promise.allSettled([
-      acceptOffer(buyerA, counterA.id),
-      acceptOffer(seller, offerB.id),
+      acceptOffer(seller, requestA.id),
+      acceptOffer(seller, requestB.id),
     ]);
-
     const fulfilled = results.filter(
-      (r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof acceptOffer>>> =>
-        r.status === 'fulfilled',
+      (r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof acceptOffer>>> => r.status === 'fulfilled',
     );
-    const rejected = results.filter(
-      (r): r is PromiseRejectedResult => r.status === 'rejected',
-    );
-
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
     expect(rejected[0].reason).toBeInstanceOf(AppError);
-    expect(rejected[0].reason).toMatchObject({
-      status: 409,
-      code: 'OFFER_ALREADY_ACCEPTED',
-    });
+    expect(rejected[0].reason).toMatchObject({ status: 409 });
 
     const winner = fulfilled[0].value;
-    const loserId = winner.id === counterA.id ? offerB.id : counterA.id;
-
+    const loserId = winner.id === requestA.id ? requestB.id : requestA.id;
     const updatedListing = await db.listing.findUniqueOrThrow({
       where: { id: listing.id },
       select: { acceptedOfferId: true, status: true },
     });
     expect(updatedListing.acceptedOfferId).toBe(winner.id);
-    // Accepting an offer does NOT auto-reserve; seller explicitly reserves
     expect(updatedListing.status).toBe('ACTIVE');
-
-    const loserOffer = await db.offer.findUniqueOrThrow({
-      where: { id: loserId },
-      select: { status: true },
-    });
-    expect(loserOffer.status).toBe('REJECTED');
+    expect((await db.offer.findUniqueOrThrow({ where: { id: loserId }, select: { status: true } })).status).toBe('REJECTED');
   });
 
   it('replays monotonic per-user event sequences and links notifications to conversations', async () => {
@@ -343,7 +311,6 @@ describe('realtime messaging, offers, notifications, and events integration', ()
       clientMessageId: randomUUID(),
     });
     const offer = await createOffer(buyerB, conversationId, {
-      amountKurus: 38000,
       clientOfferId: randomUUID(),
     });
     await withdrawOffer(buyerB, offer.id);
@@ -421,7 +388,6 @@ describe('realtime messaging, offers, notifications, and events integration', ()
 
       await expect(
         createOffer(buyerA, conversationId, {
-          amountKurus: 30000,
           clientOfferId: randomUUID(),
         }),
       ).rejects.toMatchObject({ status: 403, code: 'USER_BLOCKED' });
@@ -437,7 +403,7 @@ describe('realtime messaging, offers, notifications, and events integration', ()
     }
   });
 
-  it('emits listing.updated events to seller and conversation members and notifies accepted buyer on RESERVE/SOLD', async () => {
+  it('emits listing.updated events to seller and conversation members and notifies accepted buyer on RESERVE, two-sided delivery', async () => {
     const listing = await createActiveListing(seller.userId, 'Akışkanlar Mekaniği');
     const [convA, convB] = await Promise.all([
       createOrGetConversation(buyerA, listing.id),
@@ -445,7 +411,6 @@ describe('realtime messaging, offers, notifications, and events integration', ()
     ]);
 
     const offerA = await createOffer(buyerA, convA.id, {
-      amountKurus: 42000,
       clientOfferId: randomUUID(),
     });
     await acceptOffer(seller, offerA.id);
@@ -504,33 +469,39 @@ describe('realtime messaging, offers, notifications, and events integration', ()
     ).toBe(false);
     expect(outsiderAfterReserve.items).toHaveLength(0);
 
-    // SOLD -> seller and conversation members receive listing.updated; buyerA gets SOLD notification
-    await changeListingState(seller, listing.id, { action: 'SOLD' });
-    const [buyerAAfterSold, buyerBAfterSold] = await Promise.all([
-      listUserEvents(buyerA, { after: buyerAAfterReserve.lastSeq }),
-      listUserEvents(buyerB, { after: buyerBAfterReserve.lastSeq }),
-    ]);
+    // Manual SOLD is gone: handover needs both confirmations (ADR-013)
+    await expect(changeListingState(seller, listing.id, { action: 'SOLD' })).rejects.toMatchObject({
+      status: 409,
+      code: 'DELIVERY_CONFIRMATION_REQUIRED',
+    });
+    // Wrong side, outsider, and the other buyer cannot confirm
+    await expect(confirmListingDelivery(buyerA, listing.id, { action: 'DELIVERED' })).rejects.toMatchObject({ status: 403 });
+    await expect(confirmListingDelivery(seller, listing.id, { action: 'RECEIVED' })).rejects.toMatchObject({ status: 403 });
+    await expect(confirmListingDelivery(buyerB, listing.id, { action: 'RECEIVED' })).rejects.toMatchObject({ status: 404 });
+    await expect(confirmListingDelivery(outsider, listing.id, { action: 'RECEIVED' })).rejects.toMatchObject({ status: 404 });
+
+    const afterGiver = await confirmListingDelivery(seller, listing.id, { action: 'DELIVERED' });
+    expect(afterGiver.status).toBe('RESERVED');
+    expect(afterGiver.delivery).toMatchObject({ role: 'GIVER' });
+    expect(afterGiver.delivery?.deliveredAt).not.toBeNull();
+    expect(afterGiver.delivery?.receivedAt).toBeNull();
+    // Idempotent
+    expect((await confirmListingDelivery(seller, listing.id, { action: 'DELIVERED' })).status).toBe('RESERVED');
+
+    const afterReceiver = await confirmListingDelivery(buyerA, listing.id, { action: 'RECEIVED' });
+    expect(afterReceiver.status).toBe('SOLD');
+    expect(afterReceiver.delivery).toMatchObject({ role: 'RECEIVER' });
+    expect(afterReceiver.delivery?.receivedAt).not.toBeNull();
+
+    const sellerAfterDelivery = await listUserEvents(seller, { after: sellerAfterReserve.lastSeq });
     expect(
-      buyerAAfterSold.items.some(
-        (e) =>
-          e.type === 'listing.updated' &&
-          e.payload.listingId === listing.id &&
-          e.payload.status === 'SOLD',
+      sellerAfterDelivery.items.some(
+        (e) => e.type === 'listing.updated' && e.payload.listingId === listing.id && e.payload.status === 'SOLD',
       ),
     ).toBe(true);
     expect(
-      buyerAAfterSold.items.some(
-        (e) =>
-          e.type === 'notification.created' &&
-          e.payload.notification.href === `/mesajlar/${convA.id}`,
-      ),
-    ).toBe(true);
-    expect(
-      buyerBAfterSold.items.some(
-        (e) =>
-          e.type === 'listing.updated' &&
-          e.payload.listingId === listing.id &&
-          e.payload.status === 'SOLD',
+      sellerAfterDelivery.items.some(
+        (e) => e.type === 'notification.created' && e.payload.notification.href === `/ilan/${listing.id}`,
       ),
     ).toBe(true);
 
@@ -538,7 +509,6 @@ describe('realtime messaging, offers, notifications, and events integration', ()
     const listing2 = await createActiveListing(seller.userId, 'Mukavemet I');
     const conv2 = await createOrGetConversation(buyerA, listing2.id);
     const offer2 = await createOffer(buyerA, conv2.id, {
-      amountKurus: 30000,
       clientOfferId: randomUUID(),
     });
     await acceptOffer(seller, offer2.id);

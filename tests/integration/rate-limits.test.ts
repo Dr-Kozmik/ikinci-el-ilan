@@ -57,7 +57,7 @@ describe('F-05 write endpoint quotas (429)', () => {
     const { createOffer } = await import('@/features/offers/service');
     const actor = await member();
     await expectQuota(lib.RATE_LIMITS.offer.limit, () =>
-      createOffer(actor, 'missing-conversation', { amountKurus: 1000, clientOfferId: randomUUID() }));
+      createOffer(actor, 'missing-conversation', { clientOfferId: randomUUID() }));
   });
 
   it('listing creation: 10 per hour', async () => {

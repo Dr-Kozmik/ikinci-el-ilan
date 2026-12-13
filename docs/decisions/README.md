@@ -12,5 +12,6 @@ Status: baseline proposed unless user decision explicitly identified. Record dat
 - [ADR-010 campus forum](010-forum.md): forum as a module of the monolith; plain text, pg_trgm search, one-way block hiding, rate limits.
 - [ADR-011 admin role, audit log, reports](011-admin-roles-and-audit.md): `ADMIN` role, append-only `AuditLog`, generalized `Report` targets, demo seed guard, `promote-admin`.
 - [ADR-012 guest browsing](012-guest-browsing.md): signed-out visitors browse ACTIVE listings of the default campus read-only; no seller ids, no writes; per-IP rate limit; stays noindex. Reverses the old members-only listing rule.
+- [ADR-013 Kampüs360](013-kampus360-sharing.md): no prices (giveaway or swap), interest requests on `Offer` with amount 0, two-sided handover, masked names + animal avatars, photo moderation queue, rename to Kampüs360. Supersedes the price/offer parts of ADR-002.
 
 Note: ADR-001 to ADR-008 are one-line records only; their dates, options and consequences were never written down in separate files (audit F-26). They are listed unchanged and are not reconstructed here. ADR-009 and later use the full format.

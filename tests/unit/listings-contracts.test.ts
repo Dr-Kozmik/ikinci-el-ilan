@@ -3,6 +3,7 @@ import {
   createListingSchema,
   listingCategorySchema,
   listingConditionSchema,
+  listingDeliverySchema,
   listingStateSchema,
   listingStatusSchema,
   marketplaceIdSchema,
@@ -37,9 +38,12 @@ describe('marketplaceIdSchema & enum schemas', () => {
     }
     expect(listingStatusSchema.safeParse('DELETED').success).toBe(false);
 
-    for (const mode of ['FIXED', 'NEGOTIABLE', 'FREE']) {
+    for (const mode of ['FREE', 'SWAP']) {
       expect(priceModeSchema.parse(mode)).toBe(mode);
     }
+    // ADR-013: books carry no price.
+    expect(priceModeSchema.safeParse('FIXED').success).toBe(false);
+    expect(priceModeSchema.safeParse('NEGOTIABLE').success).toBe(false);
     expect(priceModeSchema.safeParse('AUCTION').success).toBe(false);
   });
 });
@@ -65,8 +69,7 @@ describe('createListingSchema & updateListingSchema', () => {
         description: '  Temiz kullanılmış, az notlu.  ',
         category: 'BOOK',
         condition: 'GOOD',
-        priceMode: 'NEGOTIABLE',
-        priceKurus: 45_000,
+        priceMode: 'SWAP',
         courseId: 'course_mak204',
       }),
     ).toEqual({
@@ -74,10 +77,10 @@ describe('createListingSchema & updateListingSchema', () => {
       description: 'Temiz kullanılmış, az notlu.',
       category: 'BOOK',
       condition: 'GOOD',
-      priceMode: 'NEGOTIABLE',
-      priceKurus: 45_000,
+      priceMode: 'SWAP',
       courseId: 'course_mak204',
     });
+    expect(createListingSchema.safeParse({ priceKurus: 45_000 }).success).toBe(false);
 
     expect(updateListingSchema.parse({ courseId: null })).toEqual({ courseId: null });
     expect(createListingSchema.parse({})).toEqual({});
@@ -88,6 +91,15 @@ describe('createListingSchema & updateListingSchema', () => {
     expect(updateListingSchema.safeParse({ status: 'ACTIVE' }).success).toBe(false);
     expect(updateListingSchema.safeParse({ title: 'a'.repeat(121) }).success).toBe(false);
     expect(updateListingSchema.safeParse({ description: 'a'.repeat(3001) }).success).toBe(false);
+  });
+});
+
+describe('listingDeliverySchema', () => {
+  it('accepts only the two handover confirmations', () => {
+    expect(listingDeliverySchema.parse({ action: 'DELIVERED' })).toEqual({ action: 'DELIVERED' });
+    expect(listingDeliverySchema.parse({ action: 'RECEIVED' })).toEqual({ action: 'RECEIVED' });
+    expect(listingDeliverySchema.safeParse({ action: 'SOLD' }).success).toBe(false);
+    expect(listingDeliverySchema.safeParse({ action: 'RECEIVED', extra: 1 }).success).toBe(false);
   });
 });
 

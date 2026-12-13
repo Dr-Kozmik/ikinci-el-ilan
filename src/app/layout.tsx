@@ -7,10 +7,10 @@ export const metadata: Metadata = {
   // Members-only app: every route is noindex unless it opts in (the public landing page does in app/page.tsx).
   robots: { index: false, follow: false },
   title: {
-    default: "kampüs. | Kampüsünde ikinci el",
-    template: "%s | kampüs.",
+    default: "Kampüs360 | Kampüsünde kitap paylaş",
+    template: "%s | Kampüs360",
   },
-  description: "Akdeniz Üniversitesi pilotunda kampüsüne yakın ikinci el ders kitaplarını keşfet.",
+  description: "Akdeniz Üniversitesi pilotunda ders kitaplarını karşılıksız ver, takas et, ihtiyacın olanı bul.",
 };
 
 export const viewport: Viewport = {

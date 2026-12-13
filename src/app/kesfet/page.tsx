@@ -6,7 +6,7 @@ import { getViewerKind } from '@/lib/campus-page';
 
 export const metadata: Metadata = {
   title: 'Keşfet',
-  description: 'Kampüsündeki ikinci el ders kitaplarını keşfet.',
+  description: 'Kampüsünde karşılıksız verilen ve takaslanan ders kitaplarını keşfet.',
 };
 
 /** Public read (ADR-012): guests browse the default campus, members see their own state. Layout keeps it noindex. */

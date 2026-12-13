@@ -8,6 +8,7 @@ import {
   type PriceMode,
 } from '../src/generated/prisma/client';
 import { storeListingImage } from '../src/lib/storage';
+import { maskDisplayName } from '../src/features/profiles/identity';
 import { ensureCampusReference } from './campus-data';
 import { assertDemoSeedAllowed } from './seed-guard';
 
@@ -36,8 +37,8 @@ const SEED_LISTINGS: readonly SeedListing[] = [
     description:
       'Geçen dönem kullanıldı, sayfaları temiz ve altı çizili değil. Mühendislik kantini veya merkez kütüphane önünde elden teslim edilir.',
     condition: 'LIKE_NEW',
-    priceMode: 'NEGOTIABLE',
-    priceKurus: 48000,
+    priceMode: 'FREE',
+    priceKurus: 0,
     assetFile: 'termodinamik-2.webp',
     storageKey: 'demo/seed-termodinamik-2.webp',
   },
@@ -49,8 +50,8 @@ const SEED_LISTINGS: readonly SeedListing[] = [
     description:
       'Kapak köşelerinde hafif kullanım izi var, içerikte yırtık ya da eksik sayfa yok. Ders çıkışı kampüste teslim edebilirim.',
     condition: 'GOOD',
-    priceMode: 'NEGOTIABLE',
-    priceKurus: 38000,
+    priceMode: 'SWAP',
+    priceKurus: 0,
     assetFile: 'mukavemet-1.webp',
     storageKey: 'demo/seed-mukavemet-1.webp',
   },
@@ -62,8 +63,8 @@ const SEED_LISTINGS: readonly SeedListing[] = [
     description:
       'Çözümlü örnek bölümleri oldukça düzenli. Makine Mühendisliği binası önünde inceleyip teslim alabilirsiniz.',
     condition: 'GOOD',
-    priceMode: 'FIXED',
-    priceKurus: 42000,
+    priceMode: 'FREE',
+    priceKurus: 0,
     assetFile: 'akiskanlar-mekanigi.webp',
     storageKey: 'demo/seed-akiskanlar-mekanigi.webp',
   },
@@ -75,8 +76,8 @@ const SEED_LISTINGS: readonly SeedListing[] = [
     description:
       'İlk yıl dersleri için eksiksiz kaynak, yalnızca birkaç sayfada kurşun kalem notu bulunuyor.',
     condition: 'GOOD',
-    priceMode: 'NEGOTIABLE',
-    priceKurus: 32000,
+    priceMode: 'SWAP',
+    priceKurus: 0,
     assetFile: 'lineer-cebir.webp',
     storageKey: 'demo/seed-lineer-cebir.webp',
   },
@@ -88,8 +89,8 @@ const SEED_LISTINGS: readonly SeedListing[] = [
     description:
       'Yeni gibi durumda, neredeyse hiç açılmadı. Kampüs içi elden teslim için mesaj atabilirsiniz.',
     condition: 'LIKE_NEW',
-    priceMode: 'NEGOTIABLE',
-    priceKurus: 45000,
+    priceMode: 'FREE',
+    priceKurus: 0,
     assetFile: 'veri-yapilari.webp',
     storageKey: 'demo/seed-veri-yapilari.webp',
   },
@@ -101,8 +102,8 @@ const SEED_LISTINGS: readonly SeedListing[] = [
     description:
       'Temel mühendislik ve fen dersleri için uygun. Cilt sağlam, kampüste ortak bir noktada teslim edebilirim.',
     condition: 'FAIR',
-    priceMode: 'FIXED',
-    priceKurus: 26000,
+    priceMode: 'SWAP',
+    priceKurus: 0,
     assetFile: 'genel-kimya-1.webp',
     storageKey: 'demo/seed-genel-kimya-1.webp',
   },
@@ -135,7 +136,7 @@ try {
           userId: user.id,
           universityId,
           departmentId,
-          displayName: account.name,
+          displayName: maskDisplayName(account.name),
           emailVerifiedAt: new Date(),
         },
         update: {},
@@ -193,6 +194,8 @@ try {
             order: 0,
             mimeType: 'image/webp',
             sizeBytes: bytes.byteLength,
+            // Synthetic demo photos are pre-approved; real uploads start PENDING (ADR-013).
+            moderationStatus: 'APPROVED',
           },
         ],
         skipDuplicates: true,

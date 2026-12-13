@@ -53,7 +53,7 @@ test.beforeAll(async () => {
   accounts.member = await makeAccount('USER', 'member', universityId);
   accounts.seller = await makeAccount('USER', 'seller', universityId);
   const listing = await db.listing.create({
-    data: { universityId, sellerId: accounts.seller.id, title: `Admin test kitabı ${run}`, description: 'Test', condition: 'GOOD', priceMode: 'FIXED', priceKurus: 25000, status: 'ACTIVE' },
+    data: { universityId, sellerId: accounts.seller.id, title: `Admin test kitabı ${run}`, description: 'Test', condition: 'GOOD', priceMode: 'FREE', priceKurus: 0, status: 'ACTIVE' },
   });
   reportReason = `Bu ilan uygunsuz görünüyor (${run}).`;
   await db.report.create({ data: { universityId, reporterId: accounts.member.id, listingId: listing.id, reason: reportReason } });

@@ -30,11 +30,14 @@ import {
 } from '@/components/ui';
 import { ListingGrid, type ListingCardDTO } from '@/components/listing-card';
 import { profileInput } from '@/features/profiles/contracts';
+import { maskDisplayName, type AvatarKey } from '@/features/profiles/identity';
+import { AvatarBadge, AvatarPicker } from './avatar';
 import { ClientError, request } from './api';
 import { useResource } from './resource';
 
 export type ProfileDTO = {
   displayName: string;
+  avatar: AvatarKey;
   departmentId: string | null;
   department: { name: string } | null;
   university: { name: string };
@@ -48,6 +51,7 @@ export type DepartmentOption = {
 export type PublicProfileDTO = {
   userId: string;
   displayName: string;
+  avatar: string;
   universityName: string;
   departmentName: string | null;
   isSelf: boolean;
@@ -59,13 +63,6 @@ type OwnListingsPage = {
   items: ListingCardDTO[];
   nextCursor: string | null;
 };
-
-function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'K';
-  if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase('tr-TR');
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toLocaleUpperCase('tr-TR');
-}
 
 export function ProfileOnboardingForm({
   departments,
@@ -79,6 +76,7 @@ export function ProfileOnboardingForm({
   const router = useRouter();
   const departmentSelectId = useId();
   const [displayName, setDisplayName] = useState('');
+  const [avatar, setAvatar] = useState<AvatarKey>('CAT');
   const [departmentId, setDepartmentId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -88,10 +86,11 @@ export function ProfileOnboardingForm({
     setError('');
     const parsed = profileInput.safeParse({
       displayName,
+      avatar,
       departmentId: departmentId || null,
     });
     if (!parsed.success) {
-      setError('Görünen adın 2 ile 60 karakter arasında olmalı ve yalnızca harf, rakam veya temel noktalama içermelidir.');
+      setError('Adın 2 ile 60 karakter arasında olmalı ve yalnızca harf, rakam veya temel noktalama içermelidir.');
       return;
     }
 
@@ -142,17 +141,19 @@ export function ProfileOnboardingForm({
 
       <form onSubmit={handleSubmit} className="grid gap-4">
         <Input
-          label="Görünen ad"
+          label="Adın ve soyadın"
           name="displayName"
           required
           minLength={2}
           maxLength={60}
           autoComplete="name"
           placeholder="Örn. Deniz Kaya"
-          hint="Kampüsteki diğer öğrenciler ilanlarında ve sohbetlerde bu adı görür."
+          hint={`Adın kimseye açık yazılmaz ve kaydedilmez. Diğer öğrenciler seni ${maskDisplayName(displayName) || 'D**** K****'} olarak görür.`}
           value={displayName}
           onChange={(event) => setDisplayName(event.target.value)}
         />
+
+        <AvatarPicker value={avatar} onChange={setAvatar} />
 
         <div className="campus-field">
           <label htmlFor={departmentSelectId} className="campus-field__label">
@@ -204,6 +205,7 @@ export function ProfileWorkspace({
   const departmentSelectId = useId();
   const [profile, setProfile] = useState<ProfileDTO | null>(initialProfile);
   const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? '');
+  const [avatar, setAvatar] = useState<AvatarKey>(initialProfile?.avatar ?? 'CAT');
   const [departmentId, setDepartmentId] = useState(initialProfile?.departmentId ?? '');
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -224,10 +226,11 @@ export function ProfileWorkspace({
     setNotice('');
     const parsed = profileInput.safeParse({
       displayName,
+      avatar,
       departmentId: departmentId || null,
     });
     if (!parsed.success) {
-      setError('Görünen adın 2 ile 60 karakter arasında olmalı ve geçerli karakterler içermelidir.');
+      setError('Adın 2 ile 60 karakter arasında olmalı ve geçerli karakterler içermelidir.');
       return;
     }
 
@@ -239,6 +242,7 @@ export function ProfileWorkspace({
       });
       setProfile(updated);
       setDisplayName(updated.displayName);
+      setAvatar(updated.avatar);
       setDepartmentId(updated.departmentId ?? '');
       setNotice('Profil bilgilerin güncellendi.');
       router.refresh();
@@ -276,7 +280,7 @@ export function ProfileWorkspace({
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Kampüs profilini oluştur</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
-              İlan yayınlamak ve kampüs içi mesajlaşmak için görünen adını belirle.
+              İlan yayınlamak ve kampüs içi mesajlaşmak için profilini oluştur. Adın gizli kalır, bir avatar seçersin.
             </p>
           </div>
           <ProfileOnboardingForm
@@ -285,6 +289,7 @@ export function ProfileWorkspace({
             onCreated={(created) => {
               setProfile(created);
               setDisplayName(created.displayName);
+              setAvatar(created.avatar);
               setDepartmentId(created.departmentId ?? '');
             }}
           />
@@ -322,12 +327,7 @@ export function ProfileWorkspace({
         <div className="grid content-start gap-6">
           <Card className="grid gap-5">
             <div className="flex items-start gap-4">
-              <div
-                aria-hidden="true"
-                className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[var(--forest)] text-lg font-extrabold text-[var(--lime)]"
-              >
-                {initialsFor(profile.displayName)}
-              </div>
+              <AvatarBadge value={profile.avatar} />
               <div className="min-w-0">
                 <h2 className="break-words text-xl font-extrabold tracking-tight">{profile.displayName}</h2>
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--muted)]">
@@ -375,14 +375,17 @@ export function ProfileWorkspace({
 
             <form onSubmit={handleSave} className="grid gap-4">
               <Input
-                label="Görünen ad"
+                label="Adın"
                 name="displayName"
                 required
                 minLength={2}
                 maxLength={60}
+                hint={`Yeni adını yazarsan da yalnızca ${maskDisplayName(displayName) || 'baş harfler'} olarak görünür; tam adın kaydedilmez.`}
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
               />
+
+              <AvatarPicker value={avatar} onChange={setAvatar} />
 
               <div className="campus-field">
                 <label htmlFor={departmentSelectId} className="campus-field__label">
@@ -531,7 +534,7 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
       setBlocked(result.blocked);
       setNotice(
         result.blocked
-          ? 'Kullanıcı engellendi. Yeni mesaj ve teklif gönderimi kapatıldı.'
+          ? 'Kullanıcı engellendi. Yeni mesaj ve talep gönderimi kapatıldı.'
           : 'Kullanıcının engeli kaldırıldı.',
       );
     } catch (failure) {
@@ -581,12 +584,7 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
 
       <Card className="mb-8 flex flex-wrap items-start justify-between gap-6">
         <div className="flex min-w-0 items-start gap-4">
-          <div
-            aria-hidden="true"
-            className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[var(--forest)] text-xl font-extrabold text-[var(--lime)]"
-          >
-            {initialsFor(profile.displayName)}
-          </div>
+          <AvatarBadge value={profile.avatar} size="lg" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="break-words text-2xl font-extrabold tracking-tight md:text-3xl">

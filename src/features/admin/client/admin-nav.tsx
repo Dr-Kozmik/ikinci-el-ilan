@@ -1,12 +1,13 @@
 'use client';
 
-import { BarChart3, FileClock, Flag, Inbox, LayoutList, MessageSquare, Tags, Users } from 'lucide-react';
+import { BarChart3, FileClock, Flag, ImageIcon, Inbox, LayoutList, MessageSquare, Tags, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const ITEMS = [
   { href: '/yonetim', label: 'Özet', icon: BarChart3, exact: true },
   { href: '/yonetim/raporlar', label: 'Raporlar', icon: Flag },
+  { href: '/yonetim/fotograflar', label: 'Fotoğraf onayı', icon: ImageIcon },
   { href: '/yonetim/ilanlar', label: 'İlanlar', icon: LayoutList },
   { href: '/yonetim/kullanicilar', label: 'Kullanıcılar', icon: Users },
   { href: '/yonetim/forum', label: 'Forum', icon: MessageSquare },

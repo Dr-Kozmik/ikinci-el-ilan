@@ -7,7 +7,6 @@ const ORIGIN = E2E_BASE_URL;
 async function createPublishedListingViaApi(
   req: APIRequestContext,
   title: string,
-  priceKurus: number,
 ): Promise<string> {
   const created = await req.post('/api/listings', {
     headers: { Origin: ORIGIN },
@@ -15,8 +14,7 @@ async function createPublishedListingViaApi(
       title,
       description: 'Realtime ve eşzamanlılık testi için sentetik ders kitabı ilanı.',
       condition: 'GOOD',
-      priceMode: 'NEGOTIABLE',
-      priceKurus,
+      priceMode: 'FREE',
     },
   });
   expect(created.status()).toBe(200);
@@ -76,7 +74,6 @@ test.describe('Realtime resilience and concurrency invariants', () => {
       const listingId1 = await createPublishedListingViaApi(
         pageA.request,
         'Akışkanlar Mekaniği',
-        42000,
       );
       const convId1 = await createConversationViaApi(pageB.request, listingId1);
 
@@ -129,14 +126,13 @@ test.describe('Realtime resilience and concurrency invariants', () => {
       const listingId2 = await createPublishedListingViaApi(
         pageA.request,
         'Mukavemet I',
-        38000,
       );
       const convId2 = await createConversationViaApi(pageB.request, listingId2);
 
       // Buyer B creates a pending offer via API
       const offerCreate = await pageB.request.post(`/api/conversations/${convId2}/offers`, {
         headers: { Origin: ORIGIN },
-        data: { amountKurus: 35000, clientOfferId: crypto.randomUUID() },
+        data: { clientOfferId: crypto.randomUUID() },
       });
       expect(offerCreate.status()).toBe(200);
 
@@ -146,13 +142,11 @@ test.describe('Realtime resilience and concurrency invariants', () => {
       await pageA2.goto(`/mesajlar/${convId2}`);
 
       const acceptBtn1 = pageA
-        .locator('article[aria-label="Teklif kartı"]')
-        .filter({ hasText: '350' })
-        .getByRole('button', { name: 'Kabul et' });
+        .locator('article[aria-label="Talep kartı"]')
+        .getByRole('button', { name: 'Bu kişiye ver' });
       const acceptBtn2 = pageA2
-        .locator('article[aria-label="Teklif kartı"]')
-        .filter({ hasText: '350' })
-        .getByRole('button', { name: 'Kabul et' });
+        .locator('article[aria-label="Talep kartı"]')
+        .getByRole('button', { name: 'Bu kişiye ver' });
 
       await expect(acceptBtn1).toBeVisible();
       await expect(acceptBtn2).toBeVisible();

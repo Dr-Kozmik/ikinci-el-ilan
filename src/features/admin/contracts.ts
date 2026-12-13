@@ -154,6 +154,30 @@ export type AdminListingPageDTO = AdminPageDTO<AdminListingDTO>;
 export const moderateListingSchema = z.strictObject({ action: z.enum(['HIDE', 'RESTORE']), reason });
 export type ModerateListingInput = z.input<typeof moderateListingSchema>;
 
+// ---- Photo moderation (ADR-013) -------------------------------------------------------------------
+
+export const reviewImageSchema = z.strictObject({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  /** Required when rejecting; the owner sees it in the notification. */
+  reason: z.string().trim().max(1000).optional(),
+});
+export type ReviewImageInput = z.input<typeof reviewImageSchema>;
+
+export const listPendingImagesQuerySchema = z.strictObject({
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(24),
+});
+export type ListPendingImagesQueryInput = z.input<typeof listPendingImagesQuerySchema>;
+
+export type PendingImageDTO = {
+  id: string;
+  imageUrl: string;
+  listing: { id: string; title: string };
+  uploader: { id: string; displayName: string };
+  createdAt: string;
+};
+export type PendingImagePageDTO = { items: PendingImageDTO[]; nextCursor: string | null };
+
 // ---- Audit log ----------------------------------------------------------------------------------
 
 export const listAuditLogQuerySchema = z.strictObject({

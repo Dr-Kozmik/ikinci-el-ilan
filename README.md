@@ -1,10 +1,10 @@
 <div align="center">
 
-# kampüs.
+# Kampüs360
 
-**Üniversite öğrencileri için ikinci el ilan, teklif ve sohbet platformu.**
+**Üniversite öğrencileri için ders kitabı paylaşım platformu: karşılıksız ver, takas et, talip ol.**
 
-Öğrenci e-postasıyla giriş · Kampüs içi ilan · Gerçek zamanlı sohbet ve pazarlık · Forum · Moderasyon
+Öğrenci e-postasıyla giriş · Fiyatsız kitap ilanı (karşılıksız / takas) · Maskeli isim ve hayvan avatarı · Fotoğraf onayı · İki taraflı teslim onayı · Forum
 
 `Next.js 16` · `React 19` · `TypeScript` · `PostgreSQL` · `Prisma` · `Better Auth` · `Tailwind CSS` · `Playwright`
 

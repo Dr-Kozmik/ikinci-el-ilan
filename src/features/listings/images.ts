@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
-import type { Viewer } from '@/lib/viewer';
+import { isGuest, type Viewer } from '@/lib/viewer';
+import { isModerator } from '@/lib/permissions';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { discardStoredListingImage, readStoredListingImage, storeListingImage } from '@/lib/storage';
 import {
@@ -89,10 +90,22 @@ export async function deleteListingImage(actor: Actor, listingId: string, imageI
   await discardStoredListingImage(image.storageKey);
 }
 
+/**
+ * Photo bytes. Approved photos follow listing visibility; a PENDING or REJECTED photo is served only to the listing
+ * owner and to campus moderators reviewing it (ADR-013). Everyone else gets the same 404 as for a missing photo.
+ */
 export async function getListingImage(actor: Viewer, imageId: string) {
   const id = marketplaceIdSchema.parse(imageId);
+  const member = isGuest(actor) ? null : actor;
   const image = await db.listingImage.findFirst({
-    where: { id, listing: listingVisibleTo(actor) },
+    where: {
+      id,
+      OR: [
+        { moderationStatus: 'APPROVED', listing: listingVisibleTo(actor) },
+        ...(member ? [{ listing: { universityId: member.universityId, sellerId: member.userId } }] : []),
+        ...(member && isModerator(member) ? [{ listing: { universityId: member.universityId } }] : []),
+      ],
+    },
     select: { storageKey: true, mimeType: true, sizeBytes: true },
   });
   assert(image, 'IMAGE_NOT_FOUND', 'Fotoğraf bulunamadı.', 404);

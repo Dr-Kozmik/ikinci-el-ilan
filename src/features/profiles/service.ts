@@ -6,7 +6,7 @@ import { requireActor } from '@/lib/permissions';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { profileInput, profilePatch } from './contracts';
 
-const projection = { displayName: true, departmentId: true, department: { select: { name: true } },
+const projection = { displayName: true, avatar: true, departmentId: true, department: { select: { name: true } },
   university: { select: { name: true } } } as const;
 
 export async function getProfile(headers?: Headers) {

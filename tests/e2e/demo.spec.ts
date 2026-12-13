@@ -65,7 +65,7 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
         departmentName: 'Makine Mühendisliği',
       });
 
-      // 2. A creates listing "Termodinamik II" for 500 TL and publishes it
+      // 2. A creates a swap listing "Termodinamik II" (no price, ADR-013) and publishes it
       await pageA.goto('/ilan/yeni');
       await expect(pageA.getByLabel('İlan başlığı')).toBeVisible();
 
@@ -92,8 +92,7 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
         if (courseId) await courseSelect.selectOption(courseId);
       }
       await pageA.locator('select[name="condition"]').selectOption('GOOD');
-      await pageA.locator('select[name="priceMode"]').selectOption('NEGOTIABLE');
-      await pageA.getByLabel('Fiyat (TL)').fill('500');
+      await pageA.getByLabel('Takas').check();
       await pageA
         .locator('textarea[name="description"]')
         .fill(
@@ -128,7 +127,7 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       await pageB.waitForURL(new RegExp(`/ilan/${listingId}$`), { timeout: 15_000 });
       await expect(pageB.getByRole('heading', { name: 'Termodinamik II' })).toBeVisible();
 
-      await pageB.getByRole('button', { name: 'Mesaj gönder / teklif ver' }).click();
+      await pageB.getByRole('button', { name: 'Mesaj gönder' }).click();
       await pageB.waitForURL(/\/mesajlar\/[^/]+$/, { timeout: 15_000 });
       const conversationId = new URL(pageB.url()).pathname.split('/').pop()!;
       expect(conversationId).toBeTruthy();
@@ -142,56 +141,20 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       await pageA.waitForURL(new RegExp(`/mesajlar/${conversationId}$`), { timeout: 15_000 });
       await expect(pageA.getByText('Canlı bağlantıda')).toBeVisible();
 
-      // 4. B offers 400 TL
-      await pageB.getByRole('button', { name: 'Teklif ver' }).click();
-      await pageB.getByLabel('Teklif tutarı (TL)').fill('400');
-      await pageB.getByRole('button', { name: 'Teklifi gönder' }).click();
-      await expect(pageB.locator('article[aria-label="Teklif kartı"]').filter({ hasText: '400' })).toBeVisible();
+      // 4. B marks interest ("Talip ol") from the chat; there is no amount (ADR-013)
+      await pageB.getByRole('button', { name: 'Talip ol' }).click();
+      await expect(pageB.locator('article[aria-label="Talep kartı"]').filter({ hasText: 'talip oldun' })).toBeVisible();
 
-      // 5. A sees the 400 TL offer LIVE (without reloading!)
-      const offerCard400OnA = pageA
-        .locator('article[aria-label="Teklif kartı"]')
-        .filter({ hasText: '400' });
-      await expect(offerCard400OnA).toBeVisible({ timeout: 15_000 });
-      await expect(offerCard400OnA.getByRole('button', { name: 'Karşı teklif' })).toBeVisible();
+      // 5. A sees the request LIVE (without reloading) and gives the book to B
+      const requestCardOnA = pageA.locator('article[aria-label="Talep kartı"]').first();
+      await expect(requestCardOnA).toBeVisible({ timeout: 15_000 });
+      await expect(requestCardOnA.getByRole('button', { name: 'Karşı teklif' })).toHaveCount(0);
+      await requestCardOnA.getByRole('button', { name: 'Bu kişiye ver' }).click();
 
-      // Move B to /bildirimler so B receives A's counteroffer notification there
-      await pageB.goto('/bildirimler');
-      await expect(pageB.getByRole('heading', { name: 'Bildirimler' })).toBeVisible();
-
-      // A counters 450 TL
-      await offerCard400OnA.getByRole('button', { name: 'Karşı teklif' }).click();
-      await pageA.getByLabel('Karşı teklifin (TL)').fill('450');
-      await pageA.getByRole('button', { name: 'Karşı teklifi gönder' }).click();
+      // 6. Both sides see the agreement live
+      await expect(requestCardOnA.getByText(/Anlaşma sağlandı\./)).toBeVisible();
       await expect(
-        pageA.locator('article[aria-label="Teklif kartı"]').filter({ hasText: '450' }),
-      ).toBeVisible();
-
-      // 6. B receives notification in /bildirimler, clicks it, lands in conversation, accepts 450 TL
-      const counterNotif = pageB
-        .getByRole('button')
-        .filter({ hasText: /karşı teklif/i })
-        .filter({ hasText: '450' })
-        .first();
-      await expect(counterNotif).toBeVisible({ timeout: 15_000 });
-      await counterNotif.click();
-
-      await pageB.waitForURL(new RegExp(`/mesajlar/${conversationId}$`), { timeout: 15_000 });
-      await expect(pageB.getByText('Canlı bağlantıda')).toBeVisible();
-
-      const offerCard450OnB = pageB
-        .locator('article[aria-label="Teklif kartı"]')
-        .filter({ hasText: '450' });
-      await expect(offerCard450OnB).toBeVisible();
-      await offerCard450OnB.getByRole('button', { name: 'Kabul et' }).click();
-
-      await expect(offerCard450OnB.getByText('Anlaşma sağlandı.')).toBeVisible();
-      // A also sees acceptance live without reload
-      await expect(
-        pageA
-          .locator('article[aria-label="Teklif kartı"]')
-          .filter({ hasText: '450' })
-          .getByText('Anlaşma sağlandı.'),
+        pageB.locator('article[aria-label="Talep kartı"]').getByText(/Anlaşma sağlandı\./),
       ).toBeVisible({ timeout: 15_000 });
 
       // 7. A and B exchange chat messages live without reloading
@@ -225,21 +188,25 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       const aNotificationId = notifBodyA.items[0]?.id;
       expect(aNotificationId).toBeTruthy();
 
-      // 8. A reserves the listing, then marks it sold
+      // 8. A sets the book aside, then both sides confirm the handover (two-sided, ADR-013)
       await pageA.goto(`/ilan/${listingId}`);
-      await expect(pageA.getByRole('button', { name: 'Rezerve et' })).toBeVisible();
-      await pageA.getByRole('button', { name: 'Rezerve et' }).click();
+      await pageA.getByRole('button', { name: 'Kitabı ayır' }).click();
       await expect(pageA.getByText('Ayrıldı', { exact: true })).toBeVisible();
+      await pageA.getByRole('button', { name: 'Teslim ettim' }).click();
+      await expect(pageA.getByText('Veren: teslim ettim dedi')).toBeVisible();
+      await expect(pageA.getByText('Teslim edildi', { exact: true })).toHaveCount(0);
 
-      await pageA.getByRole('button', { name: 'Satıldı olarak işaretle' }).click();
-      await expect(pageA.getByText('Satıldı', { exact: true })).toBeVisible();
+      await pageB.goto(`/ilan/${listingId}`);
+      await pageB.getByRole('button', { name: 'Teslim aldım' }).click();
+      await expect(pageB.getByText('Teslim tamamlandı.')).toBeVisible();
 
-      // Verify A and B can still read the sold listing image if MinIO is available
+      // The owner reads the pending photo; B does not see it before moderation (if MinIO is available)
       if (uploadedImageUrl) {
         const imgResA = await pageA.request.get(uploadedImageUrl);
         expect(imgResA.status()).toBe(200);
+        // Not approved by a moderator yet: hidden from everyone but the owner (ADR-013)
         const imgResB = await pageB.request.get(uploadedImageUrl);
-        expect(imgResB.status()).toBe(200);
+        expect(imgResB.status()).toBe(404);
       }
 
       // 9. C (third account) gets 404 / unauthorized across all private resources

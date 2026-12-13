@@ -3,8 +3,8 @@ import { z } from 'zod';
 import type { Listing, Prisma } from '@/generated/prisma/client';
 import { appendUserEvents, type PendingUserEvent } from '@/features/events/service';
 import { createNotificationRecord } from '@/features/notifications/service';
-import { db } from '@/lib/db';
-import { assert } from '@/lib/errors';
+import { db, lockListing } from '@/lib/db';
+import { AppError, assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
 import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
@@ -18,6 +18,7 @@ import {
 } from './access';
 import {
   createListingSchema,
+  listingDeliverySchema,
   listingStateSchema,
   marketplaceIdSchema,
   ownListingsSchema,
@@ -44,14 +45,10 @@ const publishContentSchema = z.object({
   description: z.string().min(10, 'Açıklama en az 10 karakter olmalı.'),
 });
 
+/** Books have no price (ADR-013): a listing is either a giveaway (FREE) or a swap (SWAP), priceKurus is always 0. */
 function listingChanges(input: UpdateListingInput, current?: Listing) {
-  const priceMode = input.priceMode ?? current?.priceMode ?? 'FREE';
-  const priceKurus = input.priceKurus ?? (priceMode === 'FREE' ? 0 : current?.priceKurus ?? 0);
-  assert(
-    priceMode === 'FREE' ? priceKurus === 0 : priceKurus > 0,
-    'INVALID_PRICE',
-    'Ücretsiz ilanların fiyatı sıfır, ücretli ilanların fiyatı pozitif olmalı.',
-  );
+  const priceMode = input.priceMode ?? (current?.priceMode === 'SWAP' ? 'SWAP' : 'FREE');
+  const priceKurus = 0;
 
   return {
     title: input.title ?? current?.title ?? '',
@@ -192,22 +189,19 @@ export async function changeListingState(actor: Actor, id: string, input: unknow
               select: { id: true, conversationId: true, proposerId: true, recipientId: true },
             })
           : null;
-        assert(agreement, 'AGREEMENT_REQUIRED', 'Rezervasyon için kabul edilmiş teklif gerekli.', 409);
+        assert(agreement, 'AGREEMENT_REQUIRED', 'Kitabı ayırmak için önce bir talebi kabul et.', 409);
         acceptedOffer = agreement;
         data.status = 'RESERVED';
         break;
       }
       case 'SOLD':
+        // ADR-013: a book counts as handed over only after both sides confirm (confirmListingDelivery).
         if (listing.status === 'SOLD') return readDetail(tx, actor, listingId);
-        assert(active || listing.status === 'RESERVED', 'INVALID_LISTING_STATE', 'Bu ilan satıldı olarak işaretlenemez.', 409);
-        if (listing.acceptedOfferId) {
-          acceptedOffer = await tx.offer.findFirst({
-            where: { id: listing.acceptedOfferId, listingId, status: 'ACCEPTED' },
-            select: { id: true, conversationId: true, proposerId: true, recipientId: true },
-          });
-        }
-        data.status = 'SOLD';
-        break;
+        throw new AppError(
+          'DELIVERY_CONFIRMATION_REQUIRED',
+          'Teslim, veren "Teslim ettim" ve alan "Teslim aldım" dediğinde tamamlanır.',
+          409,
+        );
       case 'REOPEN':
         assert(active || listing.status === 'RESERVED', 'INVALID_LISTING_STATE', 'Bu ilan yeniden açılamaz.', 409);
         if (active && !listing.acceptedOfferId) return readDetail(tx, actor, listingId);
@@ -254,7 +248,7 @@ export async function changeListingState(actor: Actor, id: string, input: unknow
       payload: listingPayload,
     }));
 
-    if ((action === 'RESERVE' || action === 'SOLD') && acceptedOffer) {
+    if (action === 'RESERVE' && acceptedOffer) {
       const buyerId =
         acceptedOffer.proposerId === listing.sellerId
           ? acceptedOffer.recipientId
@@ -263,14 +257,8 @@ export async function changeListingState(actor: Actor, id: string, input: unknow
         const notification = await createNotificationRecord(tx, {
           userId: buyerId,
           type: 'SYSTEM',
-          title:
-            action === 'RESERVE'
-              ? 'İlan senin için rezerve edildi'
-              : 'İlan satıldı olarak işaretlendi',
-          body:
-            action === 'RESERVE'
-              ? `${listing.title} ilanı satıcı tarafından senin için rezerve edildi.`
-              : `${listing.title} ilanı satıcı tarafından satıldı olarak işaretlendi.`,
+          title: 'Kitap senin için ayrıldı',
+          body: `${listing.title} ilanı senin için rezerve edildi. Teslim aldığında "Teslim aldım" de.`,
           href: `/mesajlar/${acceptedOffer.conversationId}`,
         });
         pendingEvents.push({
@@ -284,6 +272,90 @@ export async function changeListingState(actor: Actor, id: string, input: unknow
     await appendUserEvents(tx, pendingEvents);
 
     return toListingDetail(updated, actor);
+  });
+}
+
+/**
+ * Two-sided handover (ADR-013). The giver (listing owner) confirms "Teslim ettim", the receiver (other party of the
+ * accepted request) confirms "Teslim aldım". Each confirmation is idempotent; when both exist the listing becomes SOLD
+ * ("Teslim edildi"). Works for ACTIVE listings with an agreement and for RESERVED listings.
+ */
+export async function confirmListingDelivery(actor: Actor, id: string, input: unknown): Promise<ListingDetailDTO> {
+  const listingId = marketplaceIdSchema.parse(id);
+  const { action } = listingDeliverySchema.parse(input);
+  return db.$transaction(async (tx) => {
+    assertListingFound(await tx.listing.findFirst({ where: { id: listingId, ...listingVisibleTo(actor) }, select: { id: true } }));
+    assertListingFound(await lockListing(tx, listingId));
+    const listing = await tx.listing.findFirst({
+      where: { id: listingId, universityId: actor.universityId },
+      select: { id: true, title: true, status: true, sellerId: true, acceptedOfferId: true },
+    });
+    assertListingFound(listing);
+    const agreement = listing.acceptedOfferId
+      ? await tx.offer.findFirst({
+          where: { id: listing.acceptedOfferId, listingId, status: 'ACCEPTED' },
+          select: { id: true, conversationId: true, proposerId: true, recipientId: true, deliveredAt: true, receivedAt: true },
+        })
+      : null;
+    const receiverId = agreement
+      ? agreement.proposerId === listing.sellerId ? agreement.recipientId : agreement.proposerId
+      : null;
+    const isGiver = actor.userId === listing.sellerId;
+    const isReceiver = actor.userId === receiverId;
+    // Non-parties learn nothing about the agreement.
+    assert(isGiver || isReceiver, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
+    if (listing.status === 'SOLD') return readDetail(tx, actor, listingId);
+    assert(
+      agreement && receiverId && (listing.status === 'ACTIVE' || listing.status === 'RESERVED'),
+      'AGREEMENT_REQUIRED',
+      'Teslim onayı için önce bir talebi kabul etmelisin.',
+      409,
+    );
+    assert(
+      action === 'DELIVERED' ? isGiver : isReceiver,
+      'DELIVERY_FORBIDDEN',
+      action === 'DELIVERED' ? '"Teslim ettim" yalnızca kitabı veren kişi içindir.' : '"Teslim aldım" yalnızca kitabı alan kişi içindir.',
+      403,
+    );
+
+    const field = action === 'DELIVERED' ? 'deliveredAt' : 'receivedAt';
+    if (agreement[field]) return readDetail(tx, actor, listingId);
+    const now = new Date();
+    const updatedOffer = await tx.offer.update({
+      where: { id: agreement.id },
+      data: { [field]: now },
+      select: { deliveredAt: true, receivedAt: true },
+    });
+    const completed = Boolean(updatedOffer.deliveredAt && updatedOffer.receivedAt);
+    if (completed) await tx.listing.update({ where: { id: listingId }, data: { status: 'SOLD' } });
+
+    const otherId = isGiver ? receiverId : listing.sellerId;
+    const notification = await createNotificationRecord(tx, {
+      userId: otherId,
+      type: 'SYSTEM',
+      title: completed
+        ? 'Teslim tamamlandı'
+        : isGiver ? 'Kitabı teslim ettiğini bildirdi' : 'Kitabı teslim aldığını bildirdi',
+      body: completed
+        ? `${listing.title} için iki taraf da teslimi onayladı.`
+        : isGiver
+          ? `${listing.title} kitabını aldıysan ilan sayfasından "Teslim aldım" de.`
+          : `${listing.title} kitabını teslim ettiysen ilan sayfasından "Teslim ettim" de.`,
+      href: `/ilan/${listingId}`,
+    });
+    const payload = {
+      listingId,
+      status: completed ? ('SOLD' as const) : listing.status,
+      acceptedOfferId: agreement.id,
+      deliveredAt: updatedOffer.deliveredAt?.toISOString() ?? null,
+      receivedAt: updatedOffer.receivedAt?.toISOString() ?? null,
+    };
+    await appendUserEvents(tx, [
+      { userId: listing.sellerId, type: 'listing.updated', payload },
+      { userId: receiverId, type: 'listing.updated', payload },
+      { userId: otherId, type: 'notification.created', payload: { notification } },
+    ]);
+    return readDetail(tx, actor, listingId);
   });
 }
 

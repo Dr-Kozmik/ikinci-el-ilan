@@ -56,5 +56,5 @@ export async function assertNoOpenOffers(tx: Prisma.TransactionClient, listingId
     where: { listingId, status: { in: ['PENDING', 'ACCEPTED'] } },
     select: { id: true },
   });
-  assert(!offer, 'LISTING_HAS_OFFERS', 'Açık teklif veya anlaşma varken ilan değiştirilemez.', 409);
+  assert(!offer, 'LISTING_HAS_OFFERS', 'Bekleyen talep veya anlaşma varken ilan değiştirilemez.', 409);
 }

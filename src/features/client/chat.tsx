@@ -49,7 +49,8 @@ import {
 } from '@/features/events/client-state';
 import type { AnyUserEventDTO } from '@/features/events/contracts';
 import { useEventStream } from '@/features/events/use-event-stream';
-import { ClientError, money, request } from './api';
+import { ClientError, request } from './api';
+import { avatarInfo } from '@/features/profiles/identity';
 import { ResourceError } from './resource';
 
 export { Notifications } from './notifications';
@@ -59,7 +60,7 @@ const OFFER_STATUS_LABELS: Record<string, string> = {
   ACCEPTED: 'Kabul edildi',
   REJECTED: 'Reddedildi',
   WITHDRAWN: 'Geri çekildi',
-  SUPERSEDED: 'Karşı teklif ile güncellendi',
+  SUPERSEDED: 'Güncellendi',
   CANCELED: 'Anlaşma iptal edildi',
 };
 
@@ -103,6 +104,7 @@ function ConversationRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <p className="truncate font-bold text-[var(--ink)]">
+            <span aria-hidden="true">{avatarInfo(conversation.otherUser.avatar).emoji} </span>
             {conversation.otherUser.displayName}
           </p>
           {conversation.unreadCount > 0 && (
@@ -116,12 +118,10 @@ function ConversationRow({
         </div>
         <p className="mt-0.5 truncate text-xs font-semibold text-[var(--forest)]">
           {conversation.listing.title} ·{' '}
-          {conversation.listing.priceKurus === 0
-            ? 'Ücretsiz'
-            : money(conversation.listing.priceKurus)}
+          {conversation.listing.priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız'}
         </p>
         <p className="mt-1 truncate text-xs text-[var(--muted)]">
-          {conversation.lastMessage?.body ?? 'Teklif ve buluşma ayrıntılarını konuşun.'}
+          {conversation.lastMessage?.body ?? 'Talep ve buluşma ayrıntılarını konuşun.'}
         </p>
       </div>
     </Link>
@@ -256,7 +256,7 @@ export function ConversationList() {
           <EmptyState
             icon={<MessageCircle size={24} />}
             title="Sohbetin burada başlasın."
-            description="İlgilendiğin kitabın ilan sayfasından satıcıya ulaşabilir, teklif gönderebilirsin."
+            description="İlgilendiğin kitabın ilan sayfasından kitap sahibine ulaşabilir, talip olabilirsin."
             action={<ButtonLink href="/kesfet">Kitapları keşfet</ButtonLink>}
           />
         ) : (
@@ -296,9 +296,6 @@ export function Chat({ id }: { id: string }) {
   const [text, setText] = useState('');
   const [notice, setNotice] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
-  const [offerOpen, setOfferOpen] = useState(false);
-  const [offerAmount, setOfferAmount] = useState('');
-  const [counterTargetOfferId, setCounterTargetOfferId] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
 
@@ -591,48 +588,22 @@ export function Chat({ id }: { id: string }) {
       void loadSidebar();
     } catch (err) {
       setNotice(
-        err instanceof Error ? err.message : 'Teklif işlemi tamamlanamadı.',
+        err instanceof Error ? err.message : 'Talep işlemi tamamlanamadı.',
       );
     } finally {
       setActionBusy(false);
     }
   }
 
-  async function handleSubmitOffer() {
-    const normalized = offerAmount.replace(',', '.').trim();
-    const numeric = Number(normalized);
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-      setNotice('Geçerli bir teklif tutarı gir.');
-      return;
-    }
-    const amountKurus = Math.round(numeric * 100);
-    if (amountKurus <= 0) {
-      setNotice('Teklif tutarı sıfırdan büyük olmalı.');
-      return;
-    }
-
-    const signature = `${counterTargetOfferId ?? 'new'}:${amountKurus}`;
-    if (!offerCommandRef.current || offerCommandRef.current.signature !== signature) {
-      offerCommandRef.current = { key: crypto.randomUUID(), signature };
-    }
+  /** "Talip ol" (ADR-013): an interest request without an amount; repeating it returns the open one. */
+  async function handleRequestBook() {
+    if (!offerCommandRef.current) offerCommandRef.current = { key: crypto.randomUUID(), signature: 'request' };
     const clientOfferId = offerCommandRef.current.key;
-
     await runOfferMutation(async () => {
-      const created = counterTargetOfferId
-        ? await request<ConversationOfferDTO>(
-            `/api/offers/${counterTargetOfferId}/counter`,
-            {
-              method: 'POST',
-              body: JSON.stringify({ amountKurus, clientOfferId }),
-            },
-          )
-        : await request<ConversationOfferDTO>(`/api/conversations/${id}/offers`, {
-            method: 'POST',
-            body: JSON.stringify({ amountKurus, clientOfferId }),
-          });
-      setOfferOpen(false);
-      setOfferAmount('');
-      setCounterTargetOfferId(null);
+      const created = await request<ConversationOfferDTO>(`/api/conversations/${id}/offers`, {
+        method: 'POST',
+        body: JSON.stringify({ clientOfferId }),
+      });
       offerCommandRef.current = null;
       return created;
     });
@@ -650,7 +621,7 @@ export function Chat({ id }: { id: string }) {
       });
       setNotice(
         nextBlocked
-          ? 'Kullanıcı engellendi. Yeni mesaj ve teklif gönderilemez.'
+          ? 'Kullanıcı engellendi. Yeni mesaj ve talep gönderilemez.'
           : 'Kullanıcının engeli kaldırıldı.',
       );
       await loadConversation();
@@ -714,6 +685,9 @@ export function Chat({ id }: { id: string }) {
     listingStatus === 'ACTIVE' && acceptedOfferId === null && !detail.isBlocked;
   const canSendMessage = !detail.isBlocked && listingStatus !== 'HIDDEN';
   const isSeller = detail.listing.sellerId === detail.currentUserId;
+  const hasOpenRequest = offers.some(
+    (offer) => offer.proposerId === detail.currentUserId && (offer.status === 'PENDING' || offer.status === 'ACCEPTED'),
+  );
 
   const statusLabel =
     connectionState === 'live'
@@ -788,6 +762,9 @@ export function Chat({ id }: { id: string }) {
 
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-base font-extrabold text-[var(--ink)]">
+                  <span role="img" aria-label={`${avatarInfo(detail.otherUser.avatar).label} avatarı`}>
+                    {avatarInfo(detail.otherUser.avatar).emoji}
+                  </span>{' '}
                   {detail.otherUser.displayName}
                 </h1>
                 <Link
@@ -795,9 +772,7 @@ export function Chat({ id }: { id: string }) {
                   className="block truncate text-xs md:text-sm font-medium text-[var(--muted)] underline underline-offset-2 hover:text-[var(--forest)]"
                 >
                   {detail.listing.title} ·{' '}
-                  {detail.listing.priceKurus === 0
-                    ? 'Ücretsiz'
-                    : money(detail.listing.priceKurus)}
+                  {detail.listing.priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız'}
                 </Link>
               </div>
 
@@ -847,8 +822,8 @@ export function Chat({ id }: { id: string }) {
               <ShieldAlert size={16} className="shrink-0" aria-hidden="true" />
               <span>
                 {detail.blockedByMe
-                  ? 'Bu kullanıcıyı engelledin. Yeni mesaj veya teklif gönderilemez; geçmiş korunur.'
-                  : 'Engelleme nedeniyle bu sohbete yeni mesaj veya teklif gönderilemez.'}
+                  ? 'Bu kullanıcıyı engelledin. Yeni mesaj veya talep gönderilemez; geçmiş korunur.'
+                  : 'Engelleme nedeniyle bu sohbete yeni mesaj veya talep gönderilemez.'}
               </span>
             </div>
           )}
@@ -953,25 +928,21 @@ export function Chat({ id }: { id: string }) {
               return (
                 <article
                   key={entry.key}
-                  aria-label="Teklif kartı"
+                  aria-label="Talep kartı"
                   className="mx-auto max-w-sm rounded-xl border border-[var(--forest)]/30 bg-white p-4 shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
-                      {offer.previousOfferId
-                        ? isProposer
-                          ? 'Senin karşı teklifin'
-                          : `${detail.otherUser.displayName} karşı teklif verdi`
-                        : isProposer
-                          ? 'Senin teklifin'
-                          : `${detail.otherUser.displayName} teklif verdi`}
+                      {isProposer
+                        ? 'Bu kitaba talip oldun'
+                        : `${detail.otherUser.displayName} kitabına talip oldu`}
                     </p>
                     <StatusBadge status={offer.status} />
                   </div>
 
-                  <p className="my-2 text-2xl md:text-3xl font-extrabold tracking-tight text-[var(--forest-deep)]">
-                    {money(offer.amountKurus)}
-                  </p>
+                  {offer.amountKurus > 0 && (
+                    <p className="my-2 text-sm text-[var(--muted)]">Eski fiyat teklifi</p>
+                  )}
 
                   <p className="text-xs text-[var(--muted)]">
                     {OFFER_STATUS_LABELS[offer.status] ?? offer.status} ·{' '}
@@ -992,20 +963,7 @@ export function Chat({ id }: { id: string }) {
                           )
                         }
                       >
-                        Kabul et
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={actionBusy}
-                        onClick={() => {
-                          setCounterTargetOfferId(offer.id);
-                          setOfferAmount(String(offer.amountKurus / 100));
-                          setOfferOpen(true);
-                          setNotice('');
-                        }}
-                      >
-                        Karşı teklif
+                        Bu kişiye ver
                       </Button>
                       <Button
                         size="sm"
@@ -1040,7 +998,7 @@ export function Chat({ id }: { id: string }) {
                           )
                         }
                       >
-                        Teklifi geri çek
+                        Talebi geri çek
                       </Button>
                     </div>
                   )}
@@ -1050,17 +1008,17 @@ export function Chat({ id }: { id: string }) {
                       <p className="flex items-start gap-1.5 font-medium">
                         <CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                         <span>
-                          Anlaşma sağlandı. Bu bir ödeme veya sipariş değildir; kampüste yüz yüze teslim edilir.
+                          Anlaşma sağlandı. Kampüste buluşun; teslim, veren &quot;Teslim ettim&quot; ve alan &quot;Teslim aldım&quot; deyince tamamlanır.
                         </span>
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {isSeller && listingStatus === 'ACTIVE' && (
+                        {acceptedOfferId === offer.id && (listingStatus === 'ACTIVE' || listingStatus === 'RESERVED') && (
                           <ButtonLink
                             href={`/ilan/${detail.listing.id}`}
                             size="sm"
                             variant="forest"
                           >
-                            İlanı rezerve et
+                            Teslim onayına git
                           </ButtonLink>
                         )}
                         {canCancelAccepted && (
@@ -1101,44 +1059,6 @@ export function Chat({ id }: { id: string }) {
               >
                 {notice}
               </p>
-            )}
-
-            {offerOpen && canNegotiate && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSubmitOffer();
-                }}
-                className="flex flex-wrap items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3"
-              >
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0.01"
-                  wrapperClassName="flex-1 min-w-[140px]"
-                  label={counterTargetOfferId ? 'Karşı teklifin (TL)' : 'Teklif tutarı (TL)'}
-                  placeholder="Örn. 420"
-                  value={offerAmount}
-                  onChange={(e) => setOfferAmount(e.target.value)}
-                  required
-                />
-                <Button type="submit" size="sm" disabled={actionBusy}>
-                  {counterTargetOfferId ? 'Karşı teklifi gönder' : 'Teklifi gönder'}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setOfferOpen(false);
-                    setCounterTargetOfferId(null);
-                    setOfferAmount('');
-                  }}
-                >
-                  Vazgeç
-                </Button>
-              </form>
             )}
 
             <form
@@ -1182,18 +1102,15 @@ export function Chat({ id }: { id: string }) {
             </form>
 
             <div className="flex flex-wrap items-center gap-1">
-              {canNegotiate && (
+              {canNegotiate && !isSeller && !hasOpenRequest && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setCounterTargetOfferId(null);
-                    setOfferOpen((open) => !open);
-                    setNotice('');
-                  }}
+                  disabled={actionBusy}
+                  onClick={() => void handleRequestBook()}
                 >
                   <HandCoins size={16} aria-hidden="true" />
-                  Teklif ver
+                  Talip ol
                 </Button>
               )}
 

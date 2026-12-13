@@ -90,6 +90,8 @@ export type ConversationListingDTO = {
 export type ConversationPartyDTO = {
   id: string;
   displayName: string;
+  /** Animal avatar key (ADR-013); members have no profile photos. */
+  avatar: string;
 };
 
 export type ConversationSummaryDTO = {

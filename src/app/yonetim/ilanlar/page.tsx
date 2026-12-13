@@ -57,7 +57,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
 const STATUS: Record<(typeof ADMIN_LISTING_STATUSES)[number], string> = {
   ACTIVE: 'Yayında',
   RESERVED: 'Ayrıldı',
-  SOLD: 'Satıldı',
+  SOLD: 'Teslim edildi',
   ARCHIVED: 'Arşiv',
   HIDDEN: 'Gizli',
   DRAFT: 'Taslak',

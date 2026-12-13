@@ -16,8 +16,9 @@ describe('F-05 write endpoints use the shared rate limiter', () => {
     expect(source).toContain(`enforceRateLimit(${rule}`);
   });
 
-  it('counter offers share the offer quota', () => {
+  it('interest requests use the offer quota; counteroffers are disabled (ADR-013)', () => {
     const source = readFileSync('src/features/offers/service.ts', 'utf8');
-    expect(source.match(/enforceRateLimit\(RATE_LIMITS\.offer/g)).toHaveLength(2);
+    expect(source.match(/enforceRateLimit\(RATE_LIMITS\.offer/g)).toHaveLength(1);
+    expect(source).toContain('COUNTER_DISABLED');
   });
 });

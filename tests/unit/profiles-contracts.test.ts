@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { profileInput, profilePatch } from '@/features/profiles/contracts';
+import { avatarInfo, maskDisplayName } from '@/features/profiles/identity';
 
 describe('profileInput', () => {
   it('accepts and trims valid Turkish display names and optional/nullable departmentId', () => {
     expect(profileInput.parse({ displayName: '  Deniz Çağlar  ', departmentId: 'dept_mak' })).toEqual({
-      displayName: 'Deniz Çağlar',
+      displayName: 'D**** Ç****',
       departmentId: 'dept_mak',
     });
     expect(profileInput.parse({ displayName: 'Şükrü Ö. Kaya-2', departmentId: null })).toEqual({
-      displayName: 'Şükrü Ö. Kaya-2',
+      displayName: 'Ş**** Ö**** K****',
       departmentId: null,
     });
     expect(profileInput.parse({ displayName: "İrem'in Notları" })).toEqual({
-      displayName: "İrem'in Notları",
+      displayName: 'İ**** N****',
     });
   });
 
@@ -37,11 +38,11 @@ describe('profileInput', () => {
 
 describe('profilePatch', () => {
   it('accepts partial updates with at least one allowed field', () => {
-    expect(profilePatch.parse({ displayName: '  Yeni İsim  ' })).toEqual({ displayName: 'Yeni İsim' });
+    expect(profilePatch.parse({ displayName: '  Yeni İsim  ' })).toEqual({ displayName: 'Y**** İ****' });
     expect(profilePatch.parse({ departmentId: 'dept_ceng' })).toEqual({ departmentId: 'dept_ceng' });
     expect(profilePatch.parse({ departmentId: null })).toEqual({ departmentId: null });
     expect(profilePatch.parse({ displayName: 'Ece Aydın', departmentId: 'dept_ee' })).toEqual({
-      displayName: 'Ece Aydın',
+      displayName: 'E**** A****',
       departmentId: 'dept_ee',
     });
   });
@@ -50,5 +51,21 @@ describe('profilePatch', () => {
     expect(profilePatch.safeParse({}).success).toBe(false);
     expect(profilePatch.safeParse({ emailVerifiedAt: new Date().toISOString() }).success).toBe(false);
     expect(profilePatch.safeParse({ displayName: 'Ece Aydın', banned: false }).success).toBe(false);
+  });
+});
+
+describe('Kampüs360 identity (ADR-013)', () => {
+  it('masks every word to its first letter plus four stars, so the name length does not leak', () => {
+    expect(maskDisplayName('mehmet oruç')).toBe('M**** O****');
+    expect(maskDisplayName('  ilker   Ünal ')).toBe('İ**** Ü****');
+    expect(maskDisplayName('Ab')).toBe('A****');
+    expect(maskDisplayName('M**** O****')).toBe('M**** O****');
+  });
+
+  it('accepts an animal avatar and rejects anything else', () => {
+    expect(profileInput.parse({ displayName: 'Deniz Kaya', avatar: 'PENGUIN' })).toEqual({ displayName: 'D**** K****', avatar: 'PENGUIN' });
+    expect(profileInput.safeParse({ displayName: 'Deniz Kaya', avatar: 'PHOTO' }).success).toBe(false);
+    expect(profileInput.safeParse({ displayName: 'Deniz Kaya', image: 'https://x.test/me.jpg' }).success).toBe(false);
+    expect(avatarInfo('UNKNOWN')).toEqual(avatarInfo('CAT'));
   });
 });

@@ -75,12 +75,13 @@ describe('realtime zod contracts', () => {
   });
 
   it('validates offer creation, counteroffer, and action schemas', () => {
+    // ADR-013: an interest request carries no amount (0 tolerated for older clients).
+    expect(createOfferSchema.parse({ clientOfferId: VALID_UUID })).toEqual({ clientOfferId: VALID_UUID });
     expect(
-      createOfferSchema.parse({ amountKurus: 40000, clientOfferId: VALID_UUID }),
-    ).toEqual({ amountKurus: 40000, clientOfferId: VALID_UUID });
-
-    expect(() =>
       createOfferSchema.parse({ amountKurus: 0, clientOfferId: VALID_UUID }),
+    ).toEqual({ amountKurus: 0, clientOfferId: VALID_UUID });
+    expect(() =>
+      createOfferSchema.parse({ amountKurus: 40000, clientOfferId: VALID_UUID }),
     ).toThrow();
     expect(() =>
       createOfferSchema.parse({ amountKurus: -100, clientOfferId: VALID_UUID }),
@@ -89,7 +90,7 @@ describe('realtime zod contracts', () => {
       createOfferSchema.parse({ amountKurus: 450.5, clientOfferId: VALID_UUID }),
     ).toThrow();
     expect(() =>
-      createOfferSchema.parse({ amountKurus: 40000, clientOfferId: 'bad-id' }),
+      createOfferSchema.parse({ clientOfferId: 'bad-id' }),
     ).toThrow();
 
     expect(

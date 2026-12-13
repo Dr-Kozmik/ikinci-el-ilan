@@ -20,7 +20,7 @@ export function GuestLoginCta({ next, children, className }: { next: string; chi
         .filter(Boolean)
         .join(" ")}
     >
-      <p className="font-semibold">{children ?? "Teklif vermek ve mesaj göndermek için giriş yap."}</p>
+      <p className="font-semibold">{children ?? "Kitaba talip olmak ve mesaj göndermek için giriş yap."}</p>
       <ButtonLink href={loginHref(next)}>
         <LogIn size={18} aria-hidden="true" />
         Giriş yap

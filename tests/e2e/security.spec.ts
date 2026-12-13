@@ -165,7 +165,7 @@ test.describe('Platform hardening (headers, redirects, crawlers)', () => {
     });
     page.on('pageerror', (error) => problems.push(error.message));
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'kampüs. ana sayfa' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Kampüs360 ana sayfa' })).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(problems.filter((text) => !/favicon|Download the React DevTools/i.test(text))).toEqual([]);
   });

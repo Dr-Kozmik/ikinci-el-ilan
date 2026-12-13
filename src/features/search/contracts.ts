@@ -5,6 +5,7 @@ import {
   marketplaceIdSchema,
   paginationSchema,
   priceKurusSchema,
+  priceModeSchema,
 } from '@/features/listings/contracts';
 
 const queryPriceSchema = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
@@ -18,6 +19,8 @@ export const searchListingsSchema = paginationSchema.extend({
   department: marketplaceIdSchema.optional(),
   course: marketplaceIdSchema.optional(),
   condition: listingConditionSchema.optional(),
+  /** FREE (karşılıksız) or SWAP (takas), ADR-013. */
+  mode: priceModeSchema.optional(),
   min: queryPriceSchema.optional(),
   max: queryPriceSchema.optional(),
   sort: listingSearchSortSchema.default('newest'),

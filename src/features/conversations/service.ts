@@ -248,6 +248,7 @@ export async function listConversations(
         otherUser: {
           id: otherUserId,
           displayName: resolveCampusDisplayName(otherProfile, actor.universityId),
+          avatar: otherProfile?.avatar ?? 'CAT',
         },
         lastMessage: lastMessage
           ? {
@@ -274,7 +275,7 @@ export async function listConversations(
 
 export async function getConversation(actor: Actor, id: string): Promise<ConversationDetailDTO> {
   const conversationId = realtimeIdSchema.parse(id);
-  const { conversation, otherUserId, otherDisplayName, actorMember } =
+  const { conversation, otherUserId, otherDisplayName, otherAvatar, actorMember } =
     await requireMemberConversation(db, actor, conversationId);
 
   const initialMessageLimit = 50;
@@ -306,6 +307,7 @@ export async function getConversation(actor: Actor, id: string): Promise<Convers
     otherUser: {
       id: otherUserId,
       displayName: otherDisplayName,
+      avatar: otherAvatar,
     },
     isBlocked: blockStatus.isBlocked,
     blockedByMe: blockStatus.blockedByA,

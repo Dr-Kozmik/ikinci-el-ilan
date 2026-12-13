@@ -28,7 +28,7 @@ async function matchingCourses(tx: Prisma.TransactionClient, universityId: strin
 
 export async function searchListings(actor: Viewer, input: ListingSearchInput = {}): Promise<ListingPageDTO> {
   const filters = searchListingsSchema.parse(input);
-  const { sort, limit, course, department, min, max, condition, category } = filters;
+  const { sort, limit, course, department, min, max, condition, category, mode } = filters;
   const cursor = decodeListingCursor(filters.cursor, sort);
   const query = compactSearch(filters.q ?? '');
 
@@ -36,6 +36,7 @@ export async function searchListings(actor: Viewer, input: ListingSearchInput = 
     const where = [Prisma.sql`l."universityId" = ${actor.universityId} AND l.status = 'ACTIVE'`];
     if (category) where.push(Prisma.sql`l.category = ${category}::"ListingCategory"`);
     if (condition) where.push(Prisma.sql`l.condition = ${condition}::"ListingCondition"`);
+    if (mode) where.push(Prisma.sql`l."priceMode" = ${mode}::"PriceMode"`);
     if (course) where.push(Prisma.sql`l."courseId" = ${course}`);
     if (department) where.push(Prisma.sql`COALESCE(c."departmentId", p."departmentId") = ${department}`);
     if (min !== undefined) where.push(Prisma.sql`l."priceKurus" >= ${min}`);
