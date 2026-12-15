@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 const APP_DISALLOW = [
   '/api/',
   '/giris',
+  '/kayit',
   '/dogrula',
   '/kesfet',
   '/ilan',

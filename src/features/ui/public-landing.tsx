@@ -50,6 +50,9 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
             <ButtonLink href="/ilan/yeni" variant="on-dark">
               <Plus size={18} aria-hidden="true" /> İlan ver
             </ButtonLink>
+            <ButtonLink href="/kayit" variant="on-dark">
+              <GraduationCap size={18} aria-hidden="true" /> Kayıt ol
+            </ButtonLink>
           </div>
         </div>
         <HeroArt imageUrl={heroImageUrl} />

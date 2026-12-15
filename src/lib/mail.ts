@@ -20,6 +20,7 @@ export async function sendCampusCode(email: string, otp: string) {
     auth: user && pass ? { user, pass } : undefined,
     connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 10000,
   });
-  await transport.sendMail({ from, to, subject: 'Kampüs360 giriş kodun',
-    text: 'Giriş kodun: ' + otp + '\nKod ' + OTP_SECONDS / 60 + ' dakika geçerlidir.' });
+  await transport.sendMail({ from, to, subject: 'Kampüs360 doğrulama kodun',
+    text: 'Kampüs360 doğrulama kodun: ' + otp + '\nKod ' + OTP_SECONDS / 60 + ' dakika geçerlidir.\n\n' +
+      'Bu işlemi sen başlatmadıysan bu e-postayı yok sayabilirsin.' });
 }

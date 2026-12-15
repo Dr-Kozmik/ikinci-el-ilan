@@ -1,5 +1,5 @@
 import { Lock } from "lucide-react";
-import { loginHref } from "./guest-cta";
+import { loginHref, signupHref } from "./guest-cta";
 import { ButtonLink, EmptyState, PageContainer } from "./ui";
 
 export type LoginRequiredProps = {
@@ -33,6 +33,7 @@ export function LoginRequired({ title, description = LOGIN_REQUIRED_DESCRIPTION,
           action={
             <div className="flex flex-wrap items-center justify-center gap-3">
               <ButtonLink href={loginRequiredHref(path)} rel="nofollow">Giriş yap</ButtonLink>
+              <ButtonLink href={signupHref(path)} variant="secondary" rel="nofollow">Kayıt ol</ButtonLink>
               <ButtonLink href="/kesfet" variant="secondary">Keşfet&apos;e dön</ButtonLink>
             </div>
           }

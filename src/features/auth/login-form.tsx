@@ -10,7 +10,7 @@ const emailKey = 'kampus.pendingEmail';
 const retryKey = 'kampus.retryAt';
 const noopSubscribe = () => () => {};
 
-export function LoginForm({ verify = false, next }: { verify?: boolean; next: string }) {
+export function LoginForm({ verify = false, signup = false, next }: { verify?: boolean; signup?: boolean; next: string }) {
   const router = useRouter();
   const storedEmail = useSyncExternalStore(
     noopSubscribe,
@@ -82,14 +82,14 @@ export function LoginForm({ verify = false, next }: { verify?: boolean; next: st
 
   return <form onSubmit={onSubmit} className="grid gap-4">
     <Input label="Üniversite e-postası" type="email" autoComplete="email" name="email" required
-      hint={verify ? undefined : 'Akdeniz Üniversitesi öğrenci adresini kullan.'}
+      hint={verify ? undefined : signup ? 'Akdeniz Üniversitesi öğrenci adresini yaz; doğrulama kodunu bu adrese göndereceğiz.' : 'Akdeniz Üniversitesi öğrenci adresini kullan.'}
       value={email} onChange={event => setEditedEmail(event.target.value)} />
     {verify && <Input label="6 haneli giriş kodu" autoComplete="one-time-code" inputMode="numeric" name="otp"
       pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event => setCode(event.target.value)}
       hint="E-postandaki kod 5 dakika geçerlidir." />}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    <Button type="submit" disabled={busy}>{busy ? 'Bekle…' : verify ? 'Giriş yap' : 'Kod gönder'}</Button>
+    <Button type="submit" disabled={busy}>{busy ? 'Bekle…' : verify ? 'Giriş yap' : signup ? 'Doğrulama kodu gönder' : 'Kod gönder'}</Button>
     {verify && <>
       <Button variant="secondary" disabled={busy || seconds > 0} onClick={() => void submit(true)}>
         {seconds > 0 ? 'Yeni kod için ' + seconds + ' sn' : 'Yeni kod gönder'}

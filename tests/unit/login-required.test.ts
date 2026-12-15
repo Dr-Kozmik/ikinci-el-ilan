@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { signupHref } from '@/components/guest-cta';
 import { LoginRequired, loginRequiredHref } from '@/components/login-required';
 
 describe('loginRequiredHref', () => {
@@ -23,5 +24,13 @@ describe('LoginRequired', () => {
     expect(html).toContain('Bu sayfa kampüs e-postanla giriş yapan üyelere açık.');
     expect(html).toMatch(/href="\/giris\?next=%2Fmesajlar"[^>]*>Giriş yap</);
     expect(html).toMatch(/href="\/kesfet"[^>]*>Keşfet&#x27;e dön</);
+    expect(html).toMatch(/href="\/kayit\?next=%2Fmesajlar"[^>]*>Kayıt ol</);
+  });
+});
+
+describe('signupHref', () => {
+  it('keeps the return path safe like the login link', () => {
+    expect(signupHref('/forum/yeni')).toBe('/kayit?next=%2Fforum%2Fyeni');
+    expect(signupHref('https://evil.example/')).toBe('/kayit?next=%2Fkesfet');
   });
 });
