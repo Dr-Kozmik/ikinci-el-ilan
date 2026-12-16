@@ -1,10 +1,11 @@
 import 'server-only';
 import nodemailer from 'nodemailer';
-import { campusEmail, OTP_SECONDS } from '@/features/auth/policy';
+import { campusEmail } from '@/features/auth/policy';
+import { campusCodeEmail } from './mail-template';
 
 export async function sendCampusCode(email: string, otp: string) {
   const to = campusEmail.parse(email);
-  if (!/^\d{6}$/.test(otp)) throw new Error('Invalid OTP format');
+  const message = campusCodeEmail(otp);
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT);
   const from = process.env.SMTP_FROM;
@@ -20,6 +21,5 @@ export async function sendCampusCode(email: string, otp: string) {
     auth: user && pass ? { user, pass } : undefined,
     connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 10000,
   });
-  await transport.sendMail({ from, to, subject: 'Kampüs360 giriş kodun',
-    text: 'Giriş kodun: ' + otp + '\nKod ' + OTP_SECONDS / 60 + ' dakika geçerlidir.' });
+  await transport.sendMail({ from, to, ...message });
 }
