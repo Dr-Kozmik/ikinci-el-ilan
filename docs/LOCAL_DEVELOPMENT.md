@@ -127,11 +127,14 @@ The forum migration runs `CREATE EXTENSION IF NOT EXISTS pg_trgm`. `pg_trgm` is 
 ## Production configuration
 
 The Coolify compose file requires all six SMTP variables and does not fall back to Mailpit.
-For the Kampüs360 deployment set `SMTP_HOST=mail.koraycalap.com`, `SMTP_PORT=465`,
+For the Kampüs360 deployment set `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=465`,
 `SMTP_SECURE=true`, `SMTP_FROM=Kampüs360 <360@koraycalap.com>` and
-`SMTP_USER=360@koraycalap.com`. Store `SMTP_PASS` only in Coolify's secret environment
-variables, with runtime enabled and buildtime disabled. The dedicated sender account
-has its own password; do not reuse the personal mailbox or administrator credentials.
+`SMTP_USER=resend`. Set `SMTP_PASS` to a Resend sending-access API key and store it
+only in Coolify's secret environment variables, with runtime enabled and buildtime
+disabled. Do not deploy the full-access setup key or personal mailbox credentials.
+Verify the domain and provider-issued DKIM/return-path DNS records before switching.
+Keep the root MX record pointing to the existing Stalwart inbox server; Resend is
+configured for sending only. Open and click tracking are disabled for login codes.
 Local `compose.yaml` continues to capture synthetic mail in Mailpit.
 Only the existing exact campus-domain allowlist can request login codes. Confirm a
 real student inbox receives a code before declaring external delivery verified.
