@@ -126,6 +126,16 @@ The forum migration runs `CREATE EXTENSION IF NOT EXISTS pg_trgm`. `pg_trgm` is 
 
 ## Production configuration
 
+The Coolify compose file requires all six SMTP variables and does not fall back to Mailpit.
+For the Kampüs360 deployment set `SMTP_HOST=mail.koraycalap.com`, `SMTP_PORT=465`,
+`SMTP_SECURE=true`, `SMTP_FROM=Kampüs360 <360@koraycalap.com>` and
+`SMTP_USER=360@koraycalap.com`. Store `SMTP_PASS` only in Coolify's secret environment
+variables, with runtime enabled and buildtime disabled. The dedicated sender account
+has its own password; do not reuse the personal mailbox or administrator credentials.
+Local `compose.yaml` continues to capture synthetic mail in Mailpit.
+Only the existing exact campus-domain allowlist can request login codes. Confirm a
+real student inbox receives a code before declaring external delivery verified.
+
 Build the Dockerfile `web` target with the checked-in lockfile. Inject configuration at runtime through the deploy platform or secret manager. Use the `app-build` target for a one-off migration job with the release's schema and `pnpm db:migrate`. Supply that job's database connection through the secret manager. Release web traffic after the migration succeeds and `/api/ready` returns success.
 
 | Config | Production value |
