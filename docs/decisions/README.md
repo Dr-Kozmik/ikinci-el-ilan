@@ -1,4 +1,6 @@
 # ADR register
+
+- [ADR-015 production SMTP](015-production-smtp.md): dedicated Kampüs360 sender and required Coolify runtime SMTP configuration.
 Status: baseline proposed unless user decision explicitly identified. Record date, context, options, decision, consequences, verification and superseding ADR.
 - ADR-001 accepted direction: TypeScript/PostgreSQL/Prisma; self-host first. Proposed implementation: single Next.js modular monolith rather than separate NestJS; lower ops burden, revisit when measured.
 - ADR-002 product: no transactional commerce; accepted offer is negotiation, explicit reservation.
