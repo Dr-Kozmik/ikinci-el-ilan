@@ -34,10 +34,8 @@ describe('primary desktop navigation', () => {
 });
 
 describe('header account & actions navigation', () => {
-  it('guest view renders Giriş yap, Kayıt ol, İlan paylaş and mobile Favoriler/Bildirimler (5 links)', () => {
+  it('guest view renders Giriş yap, Kayıt ol, İlan paylaş and no member-only icons (3 links)', () => {
     expect(navigationHrefs.guestHeader).toEqual([
-      '/kaydedilenler',
-      '/bildirimler',
       '/giris',
       '/kayit',
       '/ilan/yeni',
@@ -49,8 +47,8 @@ describe('header account & actions navigation', () => {
     expect(html).toContain('Giriş yap');
     expect(html).toContain('Kayıt ol');
     expect(html).toContain('İlan paylaş');
-    expect(html).toContain('aria-label="Favoriler"');
-    expect(html).toContain('aria-label="Bildirimler"');
+    expect(html).not.toContain('aria-label="Favoriler"');
+    expect(html).not.toContain('aria-label="Bildirimler"');
     for (const href of navigationHrefs.guestHeader) {
       expect(html).toContain(`href="${href}"`);
     }

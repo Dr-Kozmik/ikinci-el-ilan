@@ -118,7 +118,7 @@ body {
 
 .campus-header__body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   grid-template-areas: "logo actions" "search search";
   align-items: center;
   row-gap: 6px;
@@ -226,9 +226,15 @@ body {
 
 .campus-header-nav {
   grid-area: actions;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Guests on small screens: sign-in stays visible; sign-up hides only where both would crowd the wordmark. */
+@media (max-width: 22.4375rem) {
+  .campus-header-nav .campus-header-nav__guest-signup { display: none; }
 }
 
 .campus-header-nav__icon {
