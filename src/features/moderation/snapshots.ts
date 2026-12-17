@@ -34,6 +34,9 @@ export const forumTopicSnapshotSchema = z.object({
   body: z.string(),
   categoryId: z.string(),
   categoryName: z.string().optional(),
+  attachmentIds: z.array(z.string()).default([]),
+  proposedAttachmentIds: z.array(z.string()).optional(),
+  deletedAttachmentIds: z.array(z.string()).optional(),
 });
 
 export type ForumTopicSnapshot = z.infer<typeof forumTopicSnapshotSchema>;
@@ -74,17 +77,31 @@ export function buildListingSnapshot(
   };
 }
 
-export function buildForumTopicSnapshot(fields: {
-  title: string;
-  body: string;
-  categoryId: string;
-  categoryName?: string;
-}): ForumTopicSnapshot {
+export function buildForumTopicSnapshot(
+  fields: {
+    title: string;
+    body: string;
+    categoryId: string;
+    categoryName?: string;
+  },
+  attachments?: {
+    attachmentIds?: string[];
+    proposedAttachmentIds?: string[];
+    deletedAttachmentIds?: string[];
+  },
+): ForumTopicSnapshot {
   return {
     title: fields.title,
     body: fields.body,
     categoryId: fields.categoryId,
     ...(fields.categoryName !== undefined ? { categoryName: fields.categoryName } : {}),
+    attachmentIds: attachments?.attachmentIds ?? [],
+    ...(attachments?.proposedAttachmentIds !== undefined
+      ? { proposedAttachmentIds: attachments.proposedAttachmentIds }
+      : {}),
+    ...(attachments?.deletedAttachmentIds !== undefined
+      ? { deletedAttachmentIds: attachments.deletedAttachmentIds }
+      : {}),
   };
 }
 

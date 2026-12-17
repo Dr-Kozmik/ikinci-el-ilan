@@ -44,13 +44,23 @@ export async function getProfile(headers?: Headers) {
 
 export async function getDepartments(headers?: Headers) {
   const { universityId } = await requireVerifiedIdentity(headers);
-  return db.department.findMany({ where: { universityId }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+  const rows = await db.department.findMany({
+    where: { universityId, isEngineering: true },
+    select: { id: true, name: true },
+    orderBy: { name: 'asc' },
+  });
+  return rows.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
 
 async function validateDepartment(universityId: string, departmentId?: string | null) {
   if (!departmentId) return;
-  const department = await db.department.findFirst({ where: { id: departmentId, universityId }, select: { id: true } });
-  if (!department) throw new AppError('INVALID_DEPARTMENT', 'Kampüsünden bir bölüm seç.', 400);
+  const department = await db.department.findFirst({
+    where: { id: departmentId, universityId, isEngineering: true },
+    select: { id: true },
+  });
+  if (!department) {
+    throw new AppError('INVALID_DEPARTMENT', 'Mühendislik Fakültesi bölümlerinden geçerli bir bölüm seç.', 400);
+  }
 }
 
 export async function createProfile(input: unknown, headers?: Headers) {

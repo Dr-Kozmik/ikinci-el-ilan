@@ -141,3 +141,95 @@ describe('student status, class year, and bio fields (§9)', () => {
     expect(studentStatusLabel(null, 2)).toBeNull();
   });
 });
+
+describe('Turkish field-specific Zod validation messages', () => {
+  it('returns clear Turkish field messages for displayName rules', () => {
+    const tooShort = profileInput.safeParse({ displayName: 'A' });
+    expect(tooShort.success).toBe(false);
+    if (!tooShort.success) {
+      expect(tooShort.error.flatten().fieldErrors.displayName).toContain('Ad soyad en az 2 karakter olmalı.');
+    }
+
+    const tooLong = profileInput.safeParse({ displayName: 'a'.repeat(61) });
+    expect(tooLong.success).toBe(false);
+    if (!tooLong.success) {
+      expect(tooLong.error.flatten().fieldErrors.displayName).toContain('Ad soyad en fazla 60 karakter olabilir.');
+    }
+
+    const badChars = profileInput.safeParse({ displayName: 'Deniz@Kaya' });
+    expect(badChars.success).toBe(false);
+    if (!badChars.success) {
+      expect(badChars.error.flatten().fieldErrors.displayName).toContain(
+        'Ad soyad yalnızca harf, rakam ve temel noktalama içerebilir.',
+      );
+    }
+
+    const wrongType = profileInput.safeParse({ displayName: 123 });
+    expect(wrongType.success).toBe(false);
+    if (!wrongType.success) {
+      expect(wrongType.error.flatten().fieldErrors.displayName).toContain('Ad soyad en az 2 karakter olmalı.');
+    }
+  });
+
+  it('returns clear Turkish field messages for departmentId, avatar, studentStatus, classYear, and bio', () => {
+    const emptyDept = profileInput.safeParse({ displayName: 'Deniz Kaya', departmentId: '' });
+    expect(emptyDept.success).toBe(false);
+    if (!emptyDept.success) {
+      expect(emptyDept.error.flatten().fieldErrors.departmentId).toContain('Geçerli bir bölüm seç.');
+    }
+
+    const longDept = profileInput.safeParse({ displayName: 'Deniz Kaya', departmentId: 'd'.repeat(129) });
+    expect(longDept.success).toBe(false);
+    if (!longDept.success) {
+      expect(longDept.error.flatten().fieldErrors.departmentId).toContain('Geçerli bir bölüm seç.');
+    }
+
+    const badAvatar = profileInput.safeParse({ displayName: 'Deniz Kaya', avatar: 'PHOTO' });
+    expect(badAvatar.success).toBe(false);
+    if (!badAvatar.success) {
+      expect(badAvatar.error.flatten().fieldErrors.avatar).toContain('Geçerli bir avatar seç.');
+    }
+
+    const badStatus = profilePatch.safeParse({ studentStatus: 'ALUMNI' });
+    expect(badStatus.success).toBe(false);
+    if (!badStatus.success) {
+      expect(badStatus.error.flatten().fieldErrors.studentStatus).toContain(
+        'Geçerli bir öğrenci veya mezun durumu seç.',
+      );
+    }
+
+    for (const invalidYear of [0, 7, 2.5, '3']) {
+      const badYear = profilePatch.safeParse({ classYear: invalidYear });
+      expect(badYear.success).toBe(false);
+      if (!badYear.success) {
+        expect(badYear.error.flatten().fieldErrors.classYear).toContain('Sınıf 1 ile 6 arasında olmalı.');
+      }
+    }
+
+    const longBio = profilePatch.safeParse({ bio: 'a'.repeat(281) });
+    expect(longBio.success).toBe(false);
+    if (!longBio.success) {
+      expect(longBio.error.flatten().fieldErrors.bio).toContain('Biyografi en fazla 280 karakter olabilir.');
+    }
+
+    const controlBio = profilePatch.safeParse({ bio: 'Merhaba\x00Dünya' });
+    expect(controlBio.success).toBe(false);
+    if (!controlBio.success) {
+      expect(controlBio.error.flatten().fieldErrors.bio).toContain('Biyografi geçersiz karakter içeriyor.');
+    }
+
+    const wrongBioType = profilePatch.safeParse({ bio: 42 });
+    expect(wrongBioType.success).toBe(false);
+    if (!wrongBioType.success) {
+      expect(wrongBioType.error.flatten().fieldErrors.bio).toContain('Biyografi metin olmalı.');
+    }
+  });
+
+  it('returns clear Turkish message for empty profilePatch', () => {
+    const emptyPatch = profilePatch.safeParse({});
+    expect(emptyPatch.success).toBe(false);
+    if (!emptyPatch.success) {
+      expect(emptyPatch.error.flatten().formErrors).toContain('Güncellenecek en az bir alan gönder.');
+    }
+  });
+});

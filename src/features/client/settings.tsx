@@ -12,7 +12,7 @@ import {
   type StudentStatusValue,
 } from '@/features/profiles/contracts';
 import { AccountDataCard } from './account-data';
-import { ClientError, request } from './api';
+import { ClientError, request, type FieldErrors } from './api';
 import { useResource } from './resource';
 import type { DepartmentOption, ProfileDTO } from './profile';
 
@@ -25,6 +25,32 @@ type BlockListResponse = {
   items: BlockedUserDTO[];
 };
 
+type FormFieldErrors = Record<string, string | undefined>;
+
+function firstFieldErrors(raw?: FieldErrors): FormFieldErrors {
+  if (!raw) return {};
+  const next: FormFieldErrors = {};
+  for (const [key, messages] of Object.entries(raw)) {
+    const first = messages?.find((message) => typeof message === 'string' && message.trim().length > 0);
+    if (first) next[key] = first;
+  }
+  return next;
+}
+
+function mapProfileClientError(failure: ClientError): { summary: string; fields: FormFieldErrors } {
+  const fields = firstFieldErrors(failure.fieldErrors);
+  if (Object.keys(fields).length > 0) {
+    return { summary: Object.values(fields)[0] ?? failure.message, fields };
+  }
+  if (failure.code === 'INVALID_DEPARTMENT') {
+    return { summary: failure.message, fields: { departmentId: failure.message } };
+  }
+  if (failure.code === 'INVALID_CLASS_YEAR') {
+    return { summary: failure.message, fields: { classYear: failure.message } };
+  }
+  return { summary: failure.message, fields: {} };
+}
+
 export function SettingsWorkspace({
   initialProfile,
   departments,
@@ -36,13 +62,22 @@ export function SettingsWorkspace({
 }) {
   const router = useRouter();
   const departmentSelectId = useId();
+  const departmentErrorId = `${departmentSelectId}-error`;
   const studentStatusSelectId = useId();
+  const studentStatusErrorId = `${studentStatusSelectId}-error`;
   const classYearSelectId = useId();
+  const classYearErrorId = `${classYearSelectId}-error`;
   const bioTextareaId = useId();
+  const bioErrorId = `${bioTextareaId}-error`;
   const revokeOtherSessionsId = useId();
 
+  const [savedDepartmentId, setSavedDepartmentId] = useState(initialProfile.departmentId);
   const [displayName, setDisplayName] = useState(initialProfile.displayName);
-  const [departmentId, setDepartmentId] = useState(initialProfile.departmentId ?? '');
+  const [departmentId, setDepartmentId] = useState(
+    departments.some((d) => d.id === initialProfile.departmentId)
+      ? (initialProfile.departmentId ?? '')
+      : '',
+  );
   const [studentStatus, setStudentStatus] = useState<StudentStatusValue | ''>(
     initialProfile.studentStatus ?? '',
   );
@@ -53,7 +88,12 @@ export function SettingsWorkspace({
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
   const [notice, setNotice] = useState('');
+
+  function clearFieldError(field: string) {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  }
 
   const [hasPassword, setHasPassword] = useState(initialHasPassword);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -105,19 +145,26 @@ export function SettingsWorkspace({
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
+    setFieldErrors({});
     setNotice('');
 
+    const hasLegacyDepartment = Boolean(
+      savedDepartmentId && !departments.some((d) => d.id === savedDepartmentId),
+    );
     const parsed = profileInput.safeParse({
       displayName,
-      departmentId: departmentId || null,
+      ...(hasLegacyDepartment && !departmentId ? {} : { departmentId: departmentId || null }),
       studentStatus: studentStatus || null,
       classYear: studentStatus === 'STUDENT' && classYear ? Number(classYear) : null,
       bio: bio.trim() ? bio : null,
     });
     if (!parsed.success) {
+      const nextFields = firstFieldErrors(parsed.error.flatten().fieldErrors);
+      setFieldErrors(nextFields);
       setError(
-        parsed.error.issues[0]?.message ||
-          'Görünen adın 2 ile 60 karakter arasında olmalı ve geçerli karakterler içermelidir.',
+        Object.values(nextFields)[0] ??
+          parsed.error.issues[0]?.message ??
+          'Lütfen işaretli alanları kontrol et.',
       );
       return;
     }
@@ -128,8 +175,11 @@ export function SettingsWorkspace({
         method: 'PATCH',
         body: JSON.stringify(parsed.data),
       });
+      setSavedDepartmentId(updated.departmentId);
       setDisplayName(updated.displayName);
-      setDepartmentId(updated.departmentId ?? '');
+      setDepartmentId(
+        departments.some((d) => d.id === updated.departmentId) ? (updated.departmentId ?? '') : '',
+      );
       setStudentStatus(updated.studentStatus ?? '');
       setClassYear(updated.classYear ? String(updated.classYear) : '');
       setBio(updated.bio ?? '');
@@ -140,7 +190,13 @@ export function SettingsWorkspace({
         router.replace('/giris?next=' + encodeURIComponent('/ayarlar'));
         return;
       }
-      setError(failure instanceof ClientError ? failure.message : 'Ayarlar kaydedilemedi. Tekrar dene.');
+      if (failure instanceof ClientError) {
+        const mapped = mapProfileClientError(failure);
+        setFieldErrors(mapped.fields);
+        setError(mapped.summary);
+      } else {
+        setError('Ayarlar kaydedilemedi. Tekrar dene.');
+      }
     } finally {
       setSaving(false);
     }
@@ -259,7 +315,7 @@ export function SettingsWorkspace({
             </p>
           </div>
 
-          <form onSubmit={handleSave} className="grid gap-4">
+          <form onSubmit={handleSave} noValidate className="grid gap-4">
             <Input
               label="Görünen ad"
               name="displayName"
@@ -267,7 +323,11 @@ export function SettingsWorkspace({
               minLength={2}
               maxLength={60}
               value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
+              error={fieldErrors.displayName}
+              onChange={(event) => {
+                setDisplayName(event.target.value);
+                clearFieldError('displayName');
+              }}
             />
 
             <div className="campus-field">
@@ -279,15 +339,25 @@ export function SettingsWorkspace({
                 name="departmentId"
                 className="campus-input"
                 value={departmentId}
-                onChange={(event) => setDepartmentId(event.target.value)}
+                aria-invalid={fieldErrors.departmentId ? true : undefined}
+                aria-describedby={fieldErrors.departmentId ? departmentErrorId : undefined}
+                onChange={(event) => {
+                  setDepartmentId(event.target.value);
+                  clearFieldError('departmentId');
+                }}
               >
-                <option value="">Bölüm seçilmedi</option>
+                <option value="">Bölümünü seç</option>
                 {departments.map((department) => (
                   <option key={department.id} value={department.id}>
                     {department.name}
                   </option>
                 ))}
               </select>
+              {fieldErrors.departmentId && (
+                <div id={departmentErrorId} className="campus-field__error">
+                  {fieldErrors.departmentId}
+                </div>
+              )}
             </div>
 
             <div className="campus-field">
@@ -299,11 +369,15 @@ export function SettingsWorkspace({
                 name="studentStatus"
                 className="campus-input"
                 value={studentStatus}
+                aria-invalid={fieldErrors.studentStatus ? true : undefined}
+                aria-describedby={fieldErrors.studentStatus ? studentStatusErrorId : undefined}
                 onChange={(event) => {
                   const next = event.target.value as StudentStatusValue | '';
                   setStudentStatus(next);
+                  clearFieldError('studentStatus');
                   if (next !== 'STUDENT') {
                     setClassYear('');
+                    clearFieldError('classYear');
                   }
                 }}
               >
@@ -311,6 +385,11 @@ export function SettingsWorkspace({
                 <option value="STUDENT">Öğrenci</option>
                 <option value="GRADUATE">Mezun</option>
               </select>
+              {fieldErrors.studentStatus && (
+                <div id={studentStatusErrorId} className="campus-field__error">
+                  {fieldErrors.studentStatus}
+                </div>
+              )}
             </div>
 
             {studentStatus === 'STUDENT' && (
@@ -323,7 +402,12 @@ export function SettingsWorkspace({
                   name="classYear"
                   className="campus-input"
                   value={classYear}
-                  onChange={(event) => setClassYear(event.target.value)}
+                  aria-invalid={fieldErrors.classYear ? true : undefined}
+                  aria-describedby={fieldErrors.classYear ? classYearErrorId : undefined}
+                  onChange={(event) => {
+                    setClassYear(event.target.value);
+                    clearFieldError('classYear');
+                  }}
                 >
                   <option value="">Seçilmedi</option>
                   {CLASS_YEARS.map((year) => (
@@ -332,6 +416,11 @@ export function SettingsWorkspace({
                     </option>
                   ))}
                 </select>
+                {fieldErrors.classYear && (
+                  <div id={classYearErrorId} className="campus-field__error">
+                    {fieldErrors.classYear}
+                  </div>
+                )}
               </div>
             )}
 
@@ -352,8 +441,18 @@ export function SettingsWorkspace({
                 maxLength={280}
                 placeholder="İlgi alanlarını, projelerini veya paylaşmak istediğin akademik alanları kısaca yazabilirsin."
                 value={bio}
-                onChange={(event) => setBio(event.target.value)}
+                aria-invalid={fieldErrors.bio ? true : undefined}
+                aria-describedby={fieldErrors.bio ? bioErrorId : undefined}
+                onChange={(event) => {
+                  setBio(event.target.value);
+                  clearFieldError('bio');
+                }}
               />
+              {fieldErrors.bio && (
+                <div id={bioErrorId} className="campus-field__error">
+                  {fieldErrors.bio}
+                </div>
+              )}
             </div>
 
             {error && (

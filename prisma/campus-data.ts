@@ -8,6 +8,7 @@ import type { Prisma } from '../src/generated/prisma/client';
 export type SeedDepartment = {
   code: string;
   name: string;
+  isEngineering: boolean;
 };
 
 export type SeedCourse = {
@@ -18,19 +19,19 @@ export type SeedCourse = {
 };
 
 export const DEPARTMENTS: readonly SeedDepartment[] = [
-  { code: 'MAK', name: 'Makine Mühendisliği' },
-  { code: 'BM', name: 'Bilgisayar Mühendisliği' },
-  { code: 'MAT', name: 'Matematik' },
-  { code: 'KIM', name: 'Kimya' },
+  { code: 'MAK', name: 'Makine Mühendisliği', isEngineering: true },
+  { code: 'BM', name: 'Bilgisayar Mühendisliği', isEngineering: true },
+  { code: 'MAT', name: 'Matematik', isEngineering: false },
+  { code: 'KIM', name: 'Kimya', isEngineering: false },
   // Akdeniz Üniversitesi Mühendislik Fakültesi resmî bölüm kataloğu (muhendislik.akdeniz.edu.tr)
-  { code: 'BYM', name: 'Biyomedikal Mühendisliği' },
-  { code: 'CEV', name: 'Çevre Mühendisliği' },
-  { code: 'EEM', name: 'Elektrik-Elektronik Mühendisliği' },
-  { code: 'GID', name: 'Gıda Mühendisliği' },
-  { code: 'INS', name: 'İnşaat Mühendisliği' },
-  { code: 'JEO', name: 'Jeoloji Mühendisliği' },
-  { code: 'MBM', name: 'Malzeme Bilimi ve Mühendisliği' },
-  { code: 'YZVM', name: 'Yapay Zeka ve Veri Mühendisliği' },
+  { code: 'BYM', name: 'Biyomedikal Mühendisliği', isEngineering: true },
+  { code: 'CEV', name: 'Çevre Mühendisliği', isEngineering: true },
+  { code: 'EEM', name: 'Elektrik-Elektronik Mühendisliği', isEngineering: true },
+  { code: 'GID', name: 'Gıda Mühendisliği', isEngineering: true },
+  { code: 'INS', name: 'İnşaat Mühendisliği', isEngineering: true },
+  { code: 'JEO', name: 'Jeoloji Mühendisliği', isEngineering: true },
+  { code: 'MBM', name: 'Malzeme Bilimi ve Mühendisliği', isEngineering: true },
+  { code: 'YZVM', name: 'Yapay Zeka ve Veri Mühendisliği', isEngineering: true },
 ];
 
 export const COURSES: readonly SeedCourse[] = [
@@ -102,8 +103,8 @@ export async function ensureCampusReference(tx: Prisma.TransactionClient) {
   for (const dept of DEPARTMENTS) {
     const row = await tx.department.upsert({
       where: { universityId_code: { universityId, code: dept.code } },
-      create: { universityId, code: dept.code, name: dept.name },
-      update: {},
+      create: { universityId, code: dept.code, name: dept.name, isEngineering: dept.isEngineering },
+      update: dept.isEngineering ? { isEngineering: true } : {},
     });
     departmentByCode.set(dept.code, row.id);
   }

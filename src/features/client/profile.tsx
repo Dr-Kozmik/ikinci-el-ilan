@@ -49,7 +49,7 @@ import {
 import { maskDisplayName, type AvatarKey } from '@/features/profiles/identity';
 import { ProfilePhotoEditor } from './profile-photo';
 import { AvatarBadge, AvatarPicker } from './avatar';
-import { ClientError, request } from './api';
+import { ClientError, request, type FieldErrors } from './api';
 import { useResource } from './resource';
 
 export type ProfileDTO = {
@@ -94,6 +94,32 @@ type OwnListingsPage = {
   nextCursor: string | null;
 };
 
+type FormFieldErrors = Record<string, string | undefined>;
+
+function firstFieldErrors(raw?: FieldErrors): FormFieldErrors {
+  if (!raw) return {};
+  const next: FormFieldErrors = {};
+  for (const [key, messages] of Object.entries(raw)) {
+    const first = messages?.find((message) => typeof message === 'string' && message.trim().length > 0);
+    if (first) next[key] = first;
+  }
+  return next;
+}
+
+function mapProfileClientError(failure: ClientError): { summary: string; fields: FormFieldErrors } {
+  const fields = firstFieldErrors(failure.fieldErrors);
+  if (Object.keys(fields).length > 0) {
+    return { summary: Object.values(fields)[0] ?? failure.message, fields };
+  }
+  if (failure.code === 'INVALID_DEPARTMENT') {
+    return { summary: failure.message, fields: { departmentId: failure.message } };
+  }
+  if (failure.code === 'INVALID_CLASS_YEAR') {
+    return { summary: failure.message, fields: { classYear: failure.message } };
+  }
+  return { summary: failure.message, fields: {} };
+}
+
 export function ProfileOnboardingForm({
   departments,
   nextPath,
@@ -107,6 +133,8 @@ export function ProfileOnboardingForm({
 }) {
   const router = useRouter();
   const departmentSelectId = useId();
+  const departmentHintId = `${departmentSelectId}-hint`;
+  const departmentErrorId = `${departmentSelectId}-error`;
   const [password, setPassword] = useState('');
   const [repeatPassword, setRepeatPassword] = useState('');
   const [passwordSaved, setPasswordSaved] = useState(false);
@@ -115,21 +143,45 @@ export function ProfileOnboardingForm({
   const [departmentId, setDepartmentId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
+
+  function clearFieldError(field: string) {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
+    setFieldErrors({});
+
+    const nextFieldErrors: FormFieldErrors = {};
+    if (needsPassword && !passwordSaved) {
+      if (!passwordPolicy.safeParse(password).success) {
+        nextFieldErrors.password = 'Şifre en az 10 karakter olmalı.';
+      }
+      if (password !== repeatPassword) {
+        nextFieldErrors.passwordConfirmation = 'Şifreler eşleşmiyor.';
+      }
+    }
+
     const parsed = profileInput.safeParse({
       displayName,
       avatar,
       departmentId: departmentId || null,
     });
     if (!parsed.success) {
-      setError('Adın 2 ile 60 karakter arasında olmalı ve yalnızca harf, rakam veya temel noktalama içermelidir.');
+      Object.assign(nextFieldErrors, firstFieldErrors(parsed.error.flatten().fieldErrors));
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0 || !parsed.success) {
+      setFieldErrors(nextFieldErrors);
+      setError(
+        Object.values(nextFieldErrors)[0] ??
+          'Lütfen işaretli alanları kontrol et.',
+      );
       return;
     }
 
-    if (needsPassword && !passwordSaved && (!passwordPolicy.safeParse(password).success || password !== repeatPassword)) { setError('En az 10 karakterlik iki aynı şifre gir.'); return; }
     setBusy(true);
     try {
       if (needsPassword && !passwordSaved) {
@@ -159,7 +211,9 @@ export function ProfileOnboardingForm({
           router.refresh();
           return;
         }
-        setError(failure.message);
+        const mapped = mapProfileClientError(failure);
+        setFieldErrors(mapped.fields);
+        setError(mapped.summary);
       } else {
         setError('Bağlantını kontrol edip tekrar dene.');
       }
@@ -180,10 +234,37 @@ export function ProfileOnboardingForm({
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid gap-4">
+      <form onSubmit={handleSubmit} noValidate className="grid gap-4">
         {needsPassword && !passwordSaved && <>
-          <Input label="Şifre" name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} hint="En az 10 karakter. Sonraki girişlerde bu şifreyi kullanacaksın." />
-          <Input label="Şifre tekrar" name="passwordConfirmation" type="password" autoComplete="new-password" required value={repeatPassword} onChange={e => setRepeatPassword(e.target.value)} />
+          <Input
+            label="Şifre"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={10}
+            maxLength={128}
+            value={password}
+            error={fieldErrors.password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clearFieldError('password');
+            }}
+            hint="En az 10 karakter. Sonraki girişlerde bu şifreyi kullanacaksın."
+          />
+          <Input
+            label="Şifre tekrar"
+            name="passwordConfirmation"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={repeatPassword}
+            error={fieldErrors.passwordConfirmation}
+            onChange={(e) => {
+              setRepeatPassword(e.target.value);
+              clearFieldError('passwordConfirmation');
+            }}
+          />
         </>}
         <Input
           label="Adın ve soyadın"
@@ -195,10 +276,23 @@ export function ProfileOnboardingForm({
           placeholder="Örn. Deniz Kaya"
           hint={`Adın kimseye açık yazılmaz ve kaydedilmez. Diğer öğrenciler seni ${maskDisplayName(displayName) || 'D**** K****'} olarak görür.`}
           value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
+          error={fieldErrors.displayName}
+          onChange={(event) => {
+            setDisplayName(event.target.value);
+            clearFieldError('displayName');
+          }}
         />
 
-        <AvatarPicker value={avatar} onChange={setAvatar} />
+        <div className="grid gap-1">
+          <AvatarPicker
+            value={avatar}
+            onChange={(nextAvatar) => {
+              setAvatar(nextAvatar);
+              clearFieldError('avatar');
+            }}
+          />
+          {fieldErrors.avatar && <div className="campus-field__error">{fieldErrors.avatar}</div>}
+        </div>
 
         <div className="campus-field">
           <label htmlFor={departmentSelectId} className="campus-field__label">
@@ -209,16 +303,32 @@ export function ProfileOnboardingForm({
             name="departmentId"
             className="campus-input"
             value={departmentId}
-            onChange={(event) => setDepartmentId(event.target.value)}
+            aria-invalid={fieldErrors.departmentId ? true : undefined}
+            aria-describedby={
+              [departmentHintId, fieldErrors.departmentId ? departmentErrorId : null]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
+            onChange={(event) => {
+              setDepartmentId(event.target.value);
+              clearFieldError('departmentId');
+            }}
           >
-            <option value="">Bölüm seçilmedi</option>
+            <option value="">Bölümünü seç</option>
             {departments.map((department) => (
               <option key={department.id} value={department.id}>
                 {department.name}
               </option>
             ))}
           </select>
-          <p className="campus-field__hint">Bölümünü daha sonra profilinden veya ayarlardan değiştirebilirsin.</p>
+          <p id={departmentHintId} className="campus-field__hint">
+            Bölümünü daha sonra profilinden veya ayarlardan değiştirebilirsin.
+          </p>
+          {fieldErrors.departmentId && (
+            <div id={departmentErrorId} className="campus-field__error">
+              {fieldErrors.departmentId}
+            </div>
+          )}
         </div>
 
         {error && (
@@ -274,9 +384,13 @@ export function ProfileWorkspace({
 }) {
   const router = useRouter();
   const departmentSelectId = useId();
+  const departmentErrorId = `${departmentSelectId}-error`;
   const studentStatusSelectId = useId();
+  const studentStatusErrorId = `${studentStatusSelectId}-error`;
   const classYearSelectId = useId();
+  const classYearErrorId = `${classYearSelectId}-error`;
   const bioTextareaId = useId();
+  const bioErrorId = `${bioTextareaId}-error`;
   const [profile, setProfile] = useState<ProfileDTO | null>(initialProfile);
   const [topics, setTopics] = useState<ForumTopicSummaryDTO[]>(initialTopics);
   const [resubmittingTopicId, setResubmittingTopicId] = useState<string | null>(null);
@@ -284,7 +398,11 @@ export function ProfileWorkspace({
   const [topicNotice, setTopicNotice] = useState('');
   const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? '');
   const [avatar, setAvatar] = useState<AvatarKey>(initialProfile?.avatar ?? 'CAT');
-  const [departmentId, setDepartmentId] = useState(initialProfile?.departmentId ?? '');
+  const [departmentId, setDepartmentId] = useState(
+    departments.some((d) => d.id === initialProfile?.departmentId)
+      ? (initialProfile?.departmentId ?? '')
+      : '',
+  );
   const [studentStatus, setStudentStatus] = useState<StudentStatusValue | ''>(
     initialProfile?.studentStatus ?? '',
   );
@@ -295,9 +413,14 @@ export function ProfileWorkspace({
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
   const [notice, setNotice] = useState('');
 
   const listingsResource = useResource<OwnListingsPage>(profile ? '/api/me/listings?limit=4' : null);
+
+  function clearFieldError(field: string) {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  }
 
   useEffect(() => {
     if (listingsResource.error?.status === 401) {
@@ -308,19 +431,27 @@ export function ProfileWorkspace({
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
+    setFieldErrors({});
     setNotice('');
+
+    const hasLegacyDepartment = Boolean(
+      profile?.departmentId && !departments.some((d) => d.id === profile.departmentId),
+    );
     const parsed = profileInput.safeParse({
       displayName,
       avatar,
-      departmentId: departmentId || null,
+      ...(hasLegacyDepartment && !departmentId ? {} : { departmentId: departmentId || null }),
       studentStatus: studentStatus || null,
       classYear: studentStatus === 'STUDENT' && classYear ? Number(classYear) : null,
       bio: bio.trim() ? bio : null,
     });
     if (!parsed.success) {
+      const nextFields = firstFieldErrors(parsed.error.flatten().fieldErrors);
+      setFieldErrors(nextFields);
       setError(
-        parsed.error.issues[0]?.message ||
-          'Adın 2 ile 60 karakter arasında olmalı ve geçerli karakterler içermelidir.',
+        Object.values(nextFields)[0] ??
+          parsed.error.issues[0]?.message ??
+          'Lütfen işaretli alanları kontrol et.',
       );
       return;
     }
@@ -334,7 +465,9 @@ export function ProfileWorkspace({
       setProfile(updated);
       setDisplayName(updated.displayName);
       setAvatar(updated.avatar);
-      setDepartmentId(updated.departmentId ?? '');
+      setDepartmentId(
+        departments.some((d) => d.id === updated.departmentId) ? (updated.departmentId ?? '') : '',
+      );
       setStudentStatus(updated.studentStatus ?? '');
       setClassYear(updated.classYear ? String(updated.classYear) : '');
       setBio(updated.bio ?? '');
@@ -345,7 +478,13 @@ export function ProfileWorkspace({
         router.replace('/giris?next=' + encodeURIComponent('/profil'));
         return;
       }
-      setError(failure instanceof ClientError ? failure.message : 'Profil güncellenemedi. Tekrar dene.');
+      if (failure instanceof ClientError) {
+        const mapped = mapProfileClientError(failure);
+        setFieldErrors(mapped.fields);
+        setError(mapped.summary);
+      } else {
+        setError('Profil güncellenemedi. Tekrar dene.');
+      }
     } finally {
       setSaving(false);
     }
@@ -562,7 +701,7 @@ export function ProfileWorkspace({
               </p>
             </div>
 
-            <form onSubmit={handleSave} className="grid gap-4">
+            <form onSubmit={handleSave} noValidate className="grid gap-4">
               <Input
                 label="Adın"
                 name="displayName"
@@ -571,10 +710,23 @@ export function ProfileWorkspace({
                 maxLength={60}
                 hint={`Yeni adını yazarsan da yalnızca ${maskDisplayName(displayName) || 'baş harfler'} olarak görünür; tam adın kaydedilmez.`}
                 value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
+                error={fieldErrors.displayName}
+                onChange={(event) => {
+                  setDisplayName(event.target.value);
+                  clearFieldError('displayName');
+                }}
               />
 
-              <AvatarPicker value={avatar} onChange={setAvatar} />
+              <div className="grid gap-1">
+                <AvatarPicker
+                  value={avatar}
+                  onChange={(nextAvatar) => {
+                    setAvatar(nextAvatar);
+                    clearFieldError('avatar');
+                  }}
+                />
+                {fieldErrors.avatar && <div className="campus-field__error">{fieldErrors.avatar}</div>}
+              </div>
 
               <div className="campus-field">
                 <label htmlFor={departmentSelectId} className="campus-field__label">
@@ -585,15 +737,25 @@ export function ProfileWorkspace({
                   name="departmentId"
                   className="campus-input"
                   value={departmentId}
-                  onChange={(event) => setDepartmentId(event.target.value)}
+                  aria-invalid={fieldErrors.departmentId ? true : undefined}
+                  aria-describedby={fieldErrors.departmentId ? departmentErrorId : undefined}
+                  onChange={(event) => {
+                    setDepartmentId(event.target.value);
+                    clearFieldError('departmentId');
+                  }}
                 >
-                  <option value="">Bölüm seçilmedi</option>
+                  <option value="">Bölümünü seç</option>
                   {departments.map((department) => (
                     <option key={department.id} value={department.id}>
                       {department.name}
                     </option>
                   ))}
                 </select>
+                {fieldErrors.departmentId && (
+                  <div id={departmentErrorId} className="campus-field__error">
+                    {fieldErrors.departmentId}
+                  </div>
+                )}
               </div>
 
               <div className="campus-field">
@@ -605,11 +767,15 @@ export function ProfileWorkspace({
                   name="studentStatus"
                   className="campus-input"
                   value={studentStatus}
+                  aria-invalid={fieldErrors.studentStatus ? true : undefined}
+                  aria-describedby={fieldErrors.studentStatus ? studentStatusErrorId : undefined}
                   onChange={(event) => {
                     const next = event.target.value as StudentStatusValue | '';
                     setStudentStatus(next);
+                    clearFieldError('studentStatus');
                     if (next !== 'STUDENT') {
                       setClassYear('');
+                      clearFieldError('classYear');
                     }
                   }}
                 >
@@ -617,6 +783,11 @@ export function ProfileWorkspace({
                   <option value="STUDENT">Öğrenci</option>
                   <option value="GRADUATE">Mezun</option>
                 </select>
+                {fieldErrors.studentStatus && (
+                  <div id={studentStatusErrorId} className="campus-field__error">
+                    {fieldErrors.studentStatus}
+                  </div>
+                )}
               </div>
 
               {studentStatus === 'STUDENT' && (
@@ -629,7 +800,12 @@ export function ProfileWorkspace({
                     name="classYear"
                     className="campus-input"
                     value={classYear}
-                    onChange={(event) => setClassYear(event.target.value)}
+                    aria-invalid={fieldErrors.classYear ? true : undefined}
+                    aria-describedby={fieldErrors.classYear ? classYearErrorId : undefined}
+                    onChange={(event) => {
+                      setClassYear(event.target.value);
+                      clearFieldError('classYear');
+                    }}
                   >
                     <option value="">Seçilmedi</option>
                     {CLASS_YEARS.map((year) => (
@@ -638,6 +814,11 @@ export function ProfileWorkspace({
                       </option>
                     ))}
                   </select>
+                  {fieldErrors.classYear && (
+                    <div id={classYearErrorId} className="campus-field__error">
+                      {fieldErrors.classYear}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -658,8 +839,18 @@ export function ProfileWorkspace({
                   maxLength={280}
                   placeholder="İlgi alanlarını, projelerini veya paylaşmak istediğin akademik alanları kısaca yazabilirsin."
                   value={bio}
-                  onChange={(event) => setBio(event.target.value)}
+                  aria-invalid={fieldErrors.bio ? true : undefined}
+                  aria-describedby={fieldErrors.bio ? bioErrorId : undefined}
+                  onChange={(event) => {
+                    setBio(event.target.value);
+                    clearFieldError('bio');
+                  }}
                 />
+                {fieldErrors.bio && (
+                  <div id={bioErrorId} className="campus-field__error">
+                    {fieldErrors.bio}
+                  </div>
+                )}
               </div>
 
               {error && (

@@ -55,6 +55,8 @@ export const RATE_LIMITS = {
   forumEdit: { purpose: 'forum:edit', limit: 30, windowSeconds: 3600, message: 'Çok fazla düzenleme yaptın. Daha sonra tekrar dene.' },
   forumFollow: { purpose: 'forum:follow', limit: 60, windowSeconds: 60, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' },
   forumSearch: { purpose: 'forum:search', limit: 30, windowSeconds: 60, message: 'Çok fazla arama yaptın. Biraz bekle.' },
+  forumAttachmentUpload: { purpose: 'forum:attachment-upload', limit: 30, windowSeconds: 3600, message: 'Bu saat için forum eki yükleme sınırına ulaştın.' },
+  forumAttachmentDownload: { purpose: 'forum:attachment-download', limit: 60, windowSeconds: 60, message: 'Çok hızlı ek indiriyorsun. Biraz bekle.' },
   report: { purpose: 'report', limit: 10, windowSeconds: 3600, message: 'Bir süre sonra tekrar dene.' },
   message: { purpose: 'message', limit: 30, windowSeconds: 60, message: 'Çok hızlı mesaj gönderiyorsun. Biraz bekle.' },
   offer: { purpose: 'offer', limit: 10, windowSeconds: 600, message: 'Çok fazla talep gönderdin. Biraz bekle.' },

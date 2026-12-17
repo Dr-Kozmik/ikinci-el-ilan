@@ -207,6 +207,13 @@ export function contentDispositionAttachment(fileName: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
+export function contentDispositionInline(fileName: string): string {
+  const safe = sanitizeFileName(fileName);
+  const ascii = toAsciiFallback(safe);
+  const encoded = encodeRfc5987ValueChars(safe);
+  return `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
 function extractExtension(safeFileName: string): string {
   const dotIndex = safeFileName.lastIndexOf('.');
   if (dotIndex <= 0 || dotIndex === safeFileName.length - 1) return '';
@@ -418,13 +425,17 @@ export function validateListingFileBytes(input: {
   bytes: Uint8Array;
   fileName: string;
   mimeType?: string | null;
+  maxBytes?: number;
+  tooLargeMessage?: string;
 }): ValidatedListingFile {
   const { bytes } = input;
+  const maxBytes = input.maxBytes ?? MAX_LISTING_FILE_BYTES;
+  const tooLargeMessage = input.tooLargeMessage ?? LISTING_FILE_TOO_LARGE_MESSAGE;
   if (bytes.byteLength === 0) {
     throw new AppError('FILE_REQUIRED', 'Bir dosya seç.', 400);
   }
-  if (bytes.byteLength > MAX_LISTING_FILE_BYTES) {
-    throw new AppError('FILE_TOO_LARGE', LISTING_FILE_TOO_LARGE_MESSAGE, 413);
+  if (bytes.byteLength > maxBytes) {
+    throw new AppError('FILE_TOO_LARGE', tooLargeMessage, 413);
   }
 
   const safeFileName = sanitizeFileName(input.fileName);

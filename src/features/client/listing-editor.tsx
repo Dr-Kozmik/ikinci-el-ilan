@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -33,6 +33,7 @@ import {
 } from '@/features/listings/categories';
 import {
   maxListingFileBytes,
+  LISTING_LIMITS,
   maxListingFiles,
   maxListingImageBytes,
   maxListingImages,
@@ -165,6 +166,9 @@ export function ListingEditor({ id: initialId }: { id?: string }) {
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [fileUploadProgress, setFileUploadProgress] = useState<FileUploadProgress | null>(null);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ title?: string; description?: string }>({});
+  const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const [fatal, setFatal] = useState<ClientError | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState('');
@@ -439,8 +443,38 @@ export function ListingEditor({ id: initialId }: { id?: string }) {
     }
   }
 
+  /** Mirrors the server rules (LISTING_LIMITS) so members see what to fix before sending. */
+  function validateContent(submitForReview: boolean) {
+    const next: { title?: string; description?: string } = {};
+    const t = title.trim();
+    const d = description.trim();
+    if (submitForReview || t.length > 0) {
+      if (t.length < LISTING_LIMITS.titleMin) next.title = `Başlık en az ${LISTING_LIMITS.titleMin} karakter olmalı.`;
+    }
+    if (submitForReview || d.length > 0) {
+      if (d.length < LISTING_LIMITS.descriptionMin) {
+        next.description = `Açıklama en az ${LISTING_LIMITS.descriptionMin} karakter olmalı. Şu an ${d.length} karakter; materyali birkaç cümleyle anlat.`;
+      }
+    }
+    return next;
+  }
+
+  function showFieldErrors(next: { title?: string; description?: string }) {
+    setFieldErrors(next);
+    if (next.title) titleRef.current?.focus();
+    else if (next.description) descriptionRef.current?.focus();
+  }
+
   async function saveListing(submitForReview: boolean) {
     if (busy || !isEditable) return;
+
+    const contentErrors = validateContent(submitForReview);
+    if (contentErrors.title || contentErrors.description) {
+      showFieldErrors(contentErrors);
+      setError('Formda düzeltilmesi gereken alanlar var.');
+      return;
+    }
+    setFieldErrors({});
 
     if (submitForReview && isDigital) {
       if (activeFileCount < 1) {
@@ -515,6 +549,11 @@ export function ListingEditor({ id: initialId }: { id?: string }) {
           : 'Taslağın kaydedildi. İstediğin zaman devam edebilirsin.',
       );
     } catch (e) {
+      if (e instanceof ClientError && e.fieldErrors) {
+        const fe = e.fieldErrors as Record<string, string[] | undefined>;
+        const next = { title: fe.title?.[0], description: fe.description?.[0] };
+        if (next.title || next.description) showFieldErrors(next);
+      }
       setError(e instanceof Error ? e.message : 'Kaydedilemedi.');
     } finally {
       setBusy(false);
@@ -1005,10 +1044,15 @@ export function ListingEditor({ id: initialId }: { id?: string }) {
                     ? 'Örn. Termodinamik II — Vize ve Final Özet Notları'
                     : 'Örn. Termodinamik II — Çengel Ders Kitabı'
                 }
+                ref={titleRef}
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (fieldErrors.title) setFieldErrors((prev) => ({ ...prev, title: undefined }));
+                }}
                 disabled={!isEditable}
-                maxLength={120}
+                maxLength={LISTING_LIMITS.titleMax}
+                error={fieldErrors.title}
               />
 
               <div className={`grid gap-4 ${isDigital ? '' : 'sm:grid-cols-2'}`}>
@@ -1051,6 +1095,9 @@ export function ListingEditor({ id: initialId }: { id?: string }) {
               <label className="campus-field__label block">
                 Açıklama
                 <textarea
+                  ref={descriptionRef}
+                  aria-invalid={fieldErrors.description ? true : undefined}
+                  aria-describedby={fieldErrors.description ? 'listing-description-hint listing-description-error' : 'listing-description-hint'}
                   name="description"
                   className="campus-input mt-2 min-h-36 w-full"
                   placeholder={
@@ -1059,10 +1106,24 @@ export function ListingEditor({ id: initialId }: { id?: string }) {
                       : 'Baskı, kapsam, yıpranma durumu… Sonraki öğrencinin bilmesi gerekenler.'
                   }
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: undefined }));
+                  }}
                   disabled={!isEditable}
-                  maxLength={3000}
+                  maxLength={LISTING_LIMITS.descriptionMax}
                 />
+                <span id="listing-description-hint" className="campus-field__hint mt-1 flex justify-between gap-3">
+                  <span>En az {LISTING_LIMITS.descriptionMin} karakter.</span>
+                  <span aria-live="polite">
+                    {description.trim().length}/{LISTING_LIMITS.descriptionMax}
+                  </span>
+                </span>
+                {fieldErrors.description && (
+                  <span id="listing-description-error" role="alert" className="campus-field__error mt-1 block">
+                    {fieldErrors.description}
+                  </span>
+                )}
               </label>
 
               {isDigital && (

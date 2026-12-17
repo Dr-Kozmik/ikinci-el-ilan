@@ -60,7 +60,7 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
   const displayCondition = listingSnap ? listingSnap.condition : (liveListing?.condition ?? null);
   const showRightsConfirmation =
     displayMaterialType === 'DIGITAL' || liveListing?.materialType === 'DIGITAL' || Boolean(liveListing?.rightsConfirmedAt);
-  const showFilesSection = isListing && (files.length > 0 || displayMaterialType === 'DIGITAL');
+  const showFilesSection = isListing ? files.length > 0 || displayMaterialType === 'DIGITAL' : files.length > 0;
 
   const displayTitle =
     (isListing ? listingSnap?.title ?? liveListing?.title : topicSnap?.title ?? liveTopic?.title) ??
@@ -133,8 +133,8 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
           )}
         </dl>
         {isSelfSubmission && (
-          <div className="adm-alert adm-alert--warning" role="status">
-            <p>Kendi içeriğini onaylayamaz veya reddedemezsin.</p>
+          <div className="adm-alert" role="status">
+            <p>Bu gönderim sana ait. Yönetici olarak kendi içeriğin hakkında karar verebilirsin.</p>
           </div>
         )}
       </section>
@@ -350,8 +350,8 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
 
       {/* Listing files */}
       {showFilesSection && (
-        <section className="adm-panel" aria-label="İlan dosyaları">
-          <h2 className="adm-panel__title">İlan dosyaları ({files.length})</h2>
+        <section className="adm-panel" aria-label={isListing ? 'İlan dosyaları' : 'Konu ekleri'}>
+          <h2 className="adm-panel__title">{isListing ? 'İlan dosyaları' : 'Konu ekleri'} ({files.length})</h2>
           {files.length === 0 ? (
             <p className="adm-meta">Bu ilan için yüklenmiş dosya bulunmuyor.</p>
           ) : (
@@ -389,7 +389,6 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
         target={submission.target}
         kind={submission.kind}
         decision={submission.decision}
-        isSelfSubmission={isSelfSubmission}
         decidedBy={submission.decidedBy}
         decidedAtLabel={submission.decidedAt ? formatDate(submission.decidedAt) : null}
         reason={submission.reason}

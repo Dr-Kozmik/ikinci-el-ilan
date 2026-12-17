@@ -22,6 +22,7 @@ import {
   lockOwnedListing,
 } from './access';
 import {
+  LISTING_LIMITS,
   createListingSchema,
   listingDeliverySchema,
   listingStateSchema,
@@ -50,8 +51,16 @@ import {
 import { decodeListingCursor, encodeListingCursor } from './pagination';
 
 const publishContentSchema = z.object({
-  title: z.string().min(3, 'Başlık en az 3 karakter olmalı.'),
-  description: z.string().min(10, 'Açıklama en az 10 karakter olmalı.'),
+  title: z
+    .string({ error: `Başlık en az ${LISTING_LIMITS.titleMin} karakter olmalı.` })
+    .trim()
+    .min(LISTING_LIMITS.titleMin, `Başlık en az ${LISTING_LIMITS.titleMin} karakter olmalı.`)
+    .max(LISTING_LIMITS.titleMax, `Başlık en fazla ${LISTING_LIMITS.titleMax} karakter olabilir.`),
+  description: z
+    .string({ error: `Açıklama en az ${LISTING_LIMITS.descriptionMin} karakter olmalı.` })
+    .trim()
+    .min(LISTING_LIMITS.descriptionMin, `Açıklama en az ${LISTING_LIMITS.descriptionMin} karakter olmalı.`)
+    .max(LISTING_LIMITS.descriptionMax, `Açıklama en fazla ${LISTING_LIMITS.descriptionMax} karakter olabilir.`),
 });
 
 /** Kampüs360 listings carry no price or swap mode (ADR-018): server always writes FREE / 0. */

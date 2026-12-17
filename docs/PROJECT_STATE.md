@@ -1,5 +1,14 @@
 # Project state — 2026-12-17
 
+## Owner fix batch 2026-12-17 (branch fix/form-signup-chat-admin)
+- Listing form: client + server validation name the failing field (title 3–120, description 10–3000) with a live character counter; `VALIDATION_ERROR` messages now carry the first field error instead of a generic "check the fields".
+- Signup / profile: the department is picked from a select of Akdeniz Üniversitesi Mühendislik Fakültesi departments (`Department.isEngineering`, migration `20261218000300_engineering_departments`); the server rejects any other department.
+- Staff (MODERATOR/ADMIN) may approve or reject their own listings and topics (ADR-017 amendment 2026-12-17); the admin review screen shows a note instead of blocking.
+- Forum attachments (migration `20261218000400_forum_attachments`, `ForumAttachment`): images (JPEG/PNG/WebP, re-encoded to WebP without metadata) and documents (PDF/DOCX/PPTX/XLSX/TXT, magic-byte checked, macros rejected), 10 MB each, at most 5 per topic or reply, private S3 keys under `forum-attachments/`.
+  - Topic files follow the topic's review: hidden until the topic is approved; on an approved topic additions/removals go through an EDIT submission (PROPOSED / PROPOSED_DELETE) applied on approval and discarded (with storage cleanup) on rejection. The review screen lists and downloads them.
+  - Reply files are live with the reply and hidden with it. Guests may view images of public topics; documents need a signed-in member (401). Served via `GET /api/forum/attachments/:id` (`nosniff`, `private, no-store`, documents as attachment).
+- Mobile: `MobileKeyboardGuard` sets `html[data-keyboard-open]` while a text field is focused or the visual viewport shrinks; the bottom tab bar is hidden then (forum, search, forms, chat). The chat thread is sized from `--vv-height` / `--header-height`, so the composer stays above the keyboard; the composer auto-grows and long words wrap.
+
 ## Academic sharing redesign (ADR-018, branch feat/kampus360-redesign)
 - Owner request (`docs/specs/KAMPUS360_REDESIGN.md`): repositioned Kampüs360 as an academic solidarity platform (*"Sende durmasın, geleceğe ulaşsın."*) for Akdeniz Üniversitesi Mühendislik Fakültesi students and graduates without breaking ADR-017 mandatory moderation.
 - Implemented across Waves 1–3:
