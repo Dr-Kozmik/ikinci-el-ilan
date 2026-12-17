@@ -118,7 +118,14 @@ describe('abuse-control configuration', () => {
 
   it('starter categories are valid, unique and not reserved', () => {
     expect(STARTER_FORUM_CATEGORIES.map((c) => c.slug)).toEqual([
-      'genel', 'ders-yardimi', 'kampus-yasami', 'kitap-ve-notlar', 'staj-ve-kariyer', 'oneri-ve-geri-bildirim',
+      'genel',
+      'ders-yardimi',
+      'akademik-kaynaklar',
+      'kampus-yasami',
+      'kitap-ve-notlar',
+      'staj-ve-kariyer',
+      'muhendislik-projeleri-ve-takimlar',
+      'oneri-ve-geri-bildirim',
     ]);
     const names = new Set<string>();
     for (const c of STARTER_FORUM_CATEGORIES) {

@@ -76,13 +76,13 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       let uploadedImageUrl: string | null = null;
       if (minioReady) {
         const pngBuffer = await createSyntheticBookPng();
-        await pageA.locator('input[aria-label="Kitap fotoğrafı yükle"]').setInputFiles({
+        await pageA.locator('input[aria-label="Materyal fotoğrafı yükle"]').setInputFiles({
           name: 'termodinamik-2.png',
           mimeType: 'image/png',
           buffer: pngBuffer,
         });
         await expect(pageA.getByText('1 fotoğraf kaydedildi.', { exact: false })).toBeVisible();
-        const uploadedImg = pageA.locator('img[alt="Kitap fotoğrafı"]').first();
+        const uploadedImg = pageA.locator('img[alt="Materyal fotoğrafı"]').first();
         await expect(uploadedImg).toBeVisible();
         uploadedImageUrl = await uploadedImg.getAttribute('src');
         expect(uploadedImageUrl).toMatch(/^\/api\/images\//);
@@ -96,7 +96,6 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
         if (courseId) await courseSelect.selectOption(courseId);
       }
       await pageA.locator('select[name="condition"]').selectOption('GOOD');
-      await pageA.getByLabel('Takas').check();
       await pageA
         .locator('textarea[name="description"]')
         .fill(
@@ -130,13 +129,13 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
 
       // 3. B searches "termo 2" on /kesfet, finds it, opens it, starts conversation
       await pageB.goto('/kesfet');
-      await expect(pageB.getByRole('heading', { name: 'Kampüste yeni bir sayfa.' })).toBeVisible();
+      await expect(pageB.getByRole('heading', { name: 'Kampüsteki paylaşımları keşfet' })).toBeVisible();
 
       if (isMobile) {
-        const filterToggle = pageB.getByRole('button', { name: 'Filtrele' });
+        const filterToggle = pageB.getByRole('button', { name: /Filtreler/ });
         await filterToggle.click();
       }
-      await pageB.getByLabel('Kitap veya ders', { exact: true }).fill('termo 2');
+      await pageB.getByRole('textbox', { name: 'Ara', exact: true }).fill('termo 2');
       await pageB.getByRole('button', { name: 'Uygula' }).click();
 
       await pageB.waitForURL(/\/kesfet\?.*q=termo/i, { timeout: 15_000 });
@@ -209,13 +208,13 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       const aNotificationId = notifBodyA.items[0]?.id;
       expect(aNotificationId).toBeTruthy();
 
-      // 8. A sets the book aside, then both sides confirm the handover (two-sided, ADR-013)
+      // 8. A sets the item aside, then both sides confirm the handover (two-sided, ADR-013)
       await pageA.goto(`/ilan/${listingId}`);
-      await pageA.getByRole('button', { name: 'Kitabı ayır' }).click();
-      await expect(pageA.getByText('Ayrıldı', { exact: true })).toBeVisible();
+      await pageA.getByRole('button', { name: 'Materyali ayır' }).click();
+      await expect(pageA.getByText('Teslim sürecinde', { exact: true })).toBeVisible();
       await pageA.getByRole('button', { name: 'Teslim ettim' }).click();
       await expect(pageA.getByText('Veren: teslim ettim dedi')).toBeVisible();
-      await expect(pageA.getByText('Teslim edildi', { exact: true })).toHaveCount(0);
+      await expect(pageA.getByText('Tamamlandı', { exact: true })).toHaveCount(0);
 
       await pageB.goto(`/ilan/${listingId}`);
       await pageB.getByRole('button', { name: 'Teslim aldım' }).click();

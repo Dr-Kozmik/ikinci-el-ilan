@@ -129,7 +129,7 @@ describe('searchListings as a guest', () => {
     const page = await searchListings(guest, { limit: 50 });
     const [card] = page.items;
     expect(Object.keys(JSON.parse(JSON.stringify(card))).sort()).toEqual(
-      ['condition', 'id', 'imageUrl', 'priceMode', 'sellerName', 'status', 'title'].sort(),
+      ['category', 'condition', 'id', 'imageUrl', 'materialType', 'priceMode', 'publishedAt', 'sellerName', 'status', 'title'].sort(),
     );
     expect(card.sellerName).toBe('Satıcı');
     const json = JSON.stringify(page);
@@ -235,8 +235,8 @@ function routeFiles(dir: string): string[] {
 }
 
 const apiRoot = join(process.cwd(), 'src/app/api');
-// Public by design: guest reads (this package), auth/health/ready probes, forum (separate package).
-const publicRoutes = new Set(['listings', 'listings/[id]', 'images/[id]', 'metadata']);
+// Public by design: guest reads (this package), auth/health/ready probes, header status (zero-leak guest state), forum (separate package).
+const publicRoutes = new Set(['listings', 'listings/[id]', 'images/[id]', 'metadata', 'header-status']);
 const skipped = (route: string) => /^(auth|health|ready|forum)(\/|$)/.test(route);
 const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
@@ -285,6 +285,15 @@ describe('guest read routes', () => {
     );
     expect((await get('listings/[id]', { 'x-test-client-ip': '203.0.113.1' })).status).toBe(200);
     expect((await get('metadata', { 'x-test-client-ip': '203.0.113.1' })).status).toBe(200);
+    const headerStatus = await get('header-status', { 'x-test-client-ip': '203.0.113.1' });
+    expect(headerStatus.status).toBe(200);
+    expect(await headerStatus.json()).toEqual({
+      authenticated: false,
+      unreadNotifications: 0,
+      unreadMessages: 0,
+      isStaff: false,
+      displayName: null,
+    });
   });
 
   it('answers 404 when no campus is configured', async () => {

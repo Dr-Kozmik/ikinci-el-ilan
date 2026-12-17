@@ -7,6 +7,8 @@ import type { GuestViewer } from '@/lib/viewer';
 vi.mock('@/lib/storage', () => ({
   readStoredListingImage: vi.fn(async () => ({ body: new ReadableStream(), mimeType: 'image/webp', sizeBytes: 10 })),
   storeListingImage: vi.fn(async () => {}), discardStoredListingImage: vi.fn(async () => {}),
+  readStoredListingFile: vi.fn(async () => ({ body: new ReadableStream(), mimeType: 'application/pdf', sizeBytes: 10 })),
+  storeListingFile: vi.fn(async () => {}), discardStoredListingFile: vi.fn(async () => {}),
 }));
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
@@ -126,14 +128,17 @@ describe('photo moderation', () => {
   });
 });
 
-describe('giveaway and swap listings', () => {
-  it('stores no price and only accepts FREE or SWAP', async () => {
-    const draft = await createListing(owner, { title: 'Fizik I', priceMode: 'SWAP' });
-    expect(draft.priceMode).toBe('SWAP');
-    expect(await db.listing.findUniqueOrThrow({ where: { id: draft.id }, select: { priceKurus: true } })).toEqual({ priceKurus: 0 });
-    await expect(createListing(owner, { priceMode: 'FIXED' })).rejects.toThrow();
-    await expect(createListing(owner, { priceKurus: 5000 })).rejects.toThrow();
-    const updated = await updateListing(owner, draft.id, { priceMode: 'FREE' });
+describe('free academic sharing listings (no price or swap)', () => {
+  it('ignores priceMode and priceKurus in request body and always stores FREE / 0', async () => {
+    const draft = await createListing(owner, { title: 'Fizik I', priceMode: 'SWAP', priceKurus: 5000 });
+    expect(draft.priceMode).toBe('FREE');
+    expect(await db.listing.findUniqueOrThrow({ where: { id: draft.id }, select: { priceMode: true, priceKurus: true } })).toEqual({
+      priceMode: 'FREE',
+      priceKurus: 0,
+    });
+    const fixedIgnored = await createListing(owner, { title: 'Kimya I', priceMode: 'FIXED', priceKurus: 9900 });
+    expect(fixedIgnored.priceMode).toBe('FREE');
+    const updated = await updateListing(owner, draft.id, { priceMode: 'SWAP', priceKurus: 12000 });
     expect(updated.priceMode).toBe('FREE');
   });
 

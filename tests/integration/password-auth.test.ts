@@ -93,6 +93,40 @@ describe('one-time student verification and password login', () => {
     expect((await call('sign-in/email', { email, password: secret + 'new' })).status).toBe(200);
     expect((await call('email-otp/reset-password', { email, otp: reset.otp, password: secret + 'again' })).status).toBe(400);
   });
+  it('changes password, rotates the session cookie, revokes other sessions and invalidates the old password', async () => {
+    const currentSecret = secret + 'new';
+    const updatedSecret = secret + 'changed!';
+    const loginA = await call('sign-in/email', { email, password: currentSecret });
+    const loginB = await call('sign-in/email', { email, password: currentSecret });
+    expect(loginA.status).toBe(200);
+    expect(loginB.status).toBe(200);
+    const sessionA = cookies(loginA);
+    const sessionB = cookies(loginB);
+    expect(await (await session(sessionA)).json()).toEqual({ user: { id: userId } });
+    expect(await (await session(sessionB)).json()).toEqual({ user: { id: userId } });
+
+    expect((await call('change-password', { currentPassword: currentSecret, newPassword: updatedSecret })).status).toBe(401);
+    expect((await call('change-password', { currentPassword: 'wrong current password', newPassword: updatedSecret }, sessionA)).status).toBe(400);
+    expect((await call('change-password', { currentPassword: currentSecret, newPassword: currentSecret }, sessionA)).status).toBe(400);
+    expect((await call('change-password', { currentPassword: currentSecret, newPassword: 'short' }, sessionA)).status).toBe(400);
+
+    const changed = await call('change-password', {
+      currentPassword: currentSecret,
+      newPassword: updatedSecret,
+      revokeOtherSessions: true,
+    }, sessionA);
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toEqual({ success: true });
+
+    const rotatedCookie = cookies(changed);
+    expect(rotatedCookie).toBeTruthy();
+    expect(rotatedCookie).not.toBe(sessionA);
+    expect(await (await session(rotatedCookie)).json()).toEqual({ user: { id: userId } });
+    expect(await (await session(sessionA)).json()).toBeNull();
+    expect(await (await session(sessionB)).json()).toBeNull();
+    expect((await call('sign-in/email', { email, password: currentSecret })).status).toBe(401);
+    expect((await call('sign-in/email', { email, password: updatedSecret })).status).toBe(200);
+  });
   it('does not reveal missing recovery accounts and does not create them', async () => {
     const missing = `qa-missing-${run}@ogr.akdeniz.edu.tr`;
     const count = delivered.length;

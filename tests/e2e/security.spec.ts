@@ -204,14 +204,15 @@ test.describe('Platform hardening (headers, redirects, crawlers)', () => {
       .toHaveAttribute('href', `/giris?next=${encodeURIComponent('/profil/ilanlarim')}`);
   });
 
-  test('robots.txt hides member routes, sitemap lists only the landing page', async ({ request }) => {
+  test('robots.txt hides member routes, sitemap lists only static public pages', async ({ request }) => {
     const robots = await (await request.get('/robots.txt')).text();
     expect(robots).toContain('Disallow: /kesfet');
     expect(robots).toContain('Disallow: /forum');
     expect(robots).toContain('Disallow: /api/');
     expect(robots).toContain('Sitemap:');
     const sitemap = await (await request.get('/sitemap.xml')).text();
-    expect(sitemap.match(/<loc>/g)).toHaveLength(1);
+    expect(sitemap.match(/<loc>/g)).toHaveLength(8);
+    expect(sitemap).not.toMatch(/\/ilan\/|\/forum\//);
     expect((await request.get('/manifest.webmanifest')).status()).toBe(200);
     expect((await request.get('/icon.svg')).status()).toBe(200);
   });

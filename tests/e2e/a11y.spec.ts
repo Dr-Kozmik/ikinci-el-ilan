@@ -6,16 +6,17 @@ test.describe('Accessibility basics (roles and labels, no extra dependency)', ()
     await page.goto('/');
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('main')).toBeVisible();
+    await expect(page.getByRole('contentinfo')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ana içeriğe geç' })).toHaveCount(1);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
   });
 
-  test('every header icon link has an accessible name', async ({ page }) => {
+  test('every header link has an accessible name', async ({ page }) => {
     await page.goto('/');
-    const links = page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link');
+    const links = page.getByRole('banner').getByRole('link');
     const count = await links.count();
-    expect(count).toBeGreaterThanOrEqual(5);
+    expect(count).toBeGreaterThanOrEqual(6);
     for (let i = 0; i < count; i += 1) {
       const link = links.nth(i);
       const name = (await link.getAttribute('aria-label')) ?? (await link.innerText());
@@ -40,7 +41,11 @@ test.describe('Accessibility basics (roles and labels, no extra dependency)', ()
       await expect(region).toBeVisible();
       await region.getByRole('button', { name: 'Hesabımı silme talebi oluştur' }).click();
       await region.getByLabel('Nedeni (isteğe bağlı)').fill('Mezun oldum, hesabım silinsin.');
-      await region.getByRole('button', { name: 'Silme talebini gönder' }).click();
+      const submitBtn = region.getByRole('button', { name: 'Silme talebini gönder' });
+      await expect(submitBtn).toBeDisabled();
+      await region.getByRole('checkbox').check();
+      await expect(submitBtn).toBeEnabled();
+      await submitBtn.click();
       await expect(region.getByRole('status')).toContainText('incelemede');
       await page.reload();
       await expect(page.getByRole('region', { name: 'Hesabım ve verilerim' }).getByRole('status')).toContainText('incelemede');

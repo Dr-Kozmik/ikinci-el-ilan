@@ -7,10 +7,11 @@ import { expect, test, type Page } from '@playwright/test';
  * (ADR-012). No redirect, no 401 console errors, no horizontal overflow, noindex.
  */
 const EVIDENCE = path.resolve(process.cwd(), 'artifacts/e2e-evidence');
-const GATED = ['/mesajlar', '/bildirimler', '/ilan/yeni', '/profil', '/kaydedilenler', '/ayarlar', '/profil/ilanlarim', '/forum/yeni'];
+const GATED = ['/mesajlar', '/bildirimler', '/ilan/yeni', '/profil', '/kaydedilenler', '/ayarlar', '/profil/ilanlarim', '/profil/talepler', '/forum/yeni'];
 const VIEWPORTS = [{ width: 360, height: 780 }, { width: 1440, height: 900 }];
-const MOBILE_LABELS = ['Keşfet', 'Forum', 'İlan ver', 'Mesajlar', 'Profil'];
-const HEADER_LABELS = ['Favoriler', 'Forum', 'Mesajlar', 'Bildirimler', 'Profil'];
+const MOBILE_LABELS = ['Keşfet', 'Forum', 'İlan paylaş', 'Mesajlar', 'Profil'];
+const GUEST_HEADER_LABELS = ['Favoriler', 'Bildirimler', 'Giriş yap', 'Kayıt ol', 'İlan paylaş'];
+const GUEST_HEADER_HREFS = ['/kaydedilenler', '/bildirimler', '/giris', '/kayit', '/ilan/yeni'];
 
 /** Both bars are always in the DOM (CSS hides one per breakpoint), so they are compared regardless of viewport. */
 async function navSnapshot(page: Page) {
@@ -44,9 +45,8 @@ test.describe('Guest gates', () => {
         const nav = await navSnapshot(page);
         expect(nav.mobile.map(([, label]) => label)).toEqual(MOBILE_LABELS);
         expect(nav.mobile.map(([href]) => href)).toEqual(['/kesfet', '/forum', '/ilan/yeni', '/mesajlar', '/profil']);
-        expect(nav.header.map(([, label]) => label)).toEqual([...HEADER_LABELS, 'İlan ver']);
-        expect(nav.header.map(([href]) => href)).toEqual(['/kaydedilenler', '/forum', '/mesajlar', '/bildirimler', '/profil', '/ilan/yeni']);
-        expect(JSON.stringify(nav)).not.toContain('/giris');
+        expect(nav.header.map(([, label]) => label)).toEqual(GUEST_HEADER_LABELS);
+        expect(nav.header.map(([href]) => href)).toEqual(GUEST_HEADER_HREFS);
         await expect(page.getByRole('navigation', { name: viewport.width < 1024 ? 'Ana menü' : 'Hesap ve ilanlar' })).toBeVisible();
 
         await page.waitForLoadState('networkidle');
