@@ -2,7 +2,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, CheckCheck, RefreshCw, WifiOff } from 'lucide-react';
+import {
+  Bell,
+  CheckCheck,
+  HandHeart,
+  MessageCircle,
+  MessageSquare,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  WifiOff,
+} from 'lucide-react';
 import {
   AsyncState,
   Button,
@@ -10,6 +20,7 @@ import {
   EmptyState,
   PageContainer,
   StatusBadge,
+  type StatusTone,
 } from '@/components/ui';
 import {
   applyNotificationEvent,
@@ -30,21 +41,61 @@ type NotificationFilter = 'ALL' | NotificationTypeValue;
 
 const FILTER_TABS: readonly { value: NotificationFilter; label: string }[] = [
   { value: 'ALL', label: 'Tümü' },
+  { value: 'MODERATION', label: 'Moderasyon' },
   { value: 'MESSAGE', label: 'Mesajlar' },
   { value: 'OFFER', label: 'Talepler' },
   { value: 'FORUM', label: 'Forum' },
   { value: 'SYSTEM', label: 'Sistem' },
 ];
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS: Record<NotificationTypeValue, string> = {
+  MODERATION: 'Moderasyon',
   MESSAGE: 'Mesaj',
   OFFER: 'Talep',
   FORUM: 'Forum',
   SYSTEM: 'Sistem',
 };
 
+function isNegativeModerationTitle(title: string): boolean {
+  const lower = title.toLocaleLowerCase('tr-TR');
+  return lower.includes('reddedildi') || lower.includes('kaldırıldı');
+}
+
+function notificationBadgeTone(notification: NotificationDTO): StatusTone {
+  if (notification.type === 'MODERATION') {
+    const lower = notification.title.toLocaleLowerCase('tr-TR');
+    if (lower.includes('reddedildi') || lower.includes('kaldırıldı')) return 'negative';
+    if (lower.includes('onaylandı')) return 'positive';
+    return 'attention';
+  }
+  if (notification.type === 'OFFER') return 'positive';
+  return 'neutral';
+}
+
+function NotificationTypeIcon({ notification }: { notification: NotificationDTO }) {
+  switch (notification.type) {
+    case 'MODERATION':
+      return isNegativeModerationTitle(notification.title) ? (
+        <ShieldAlert size={18} aria-hidden="true" className="text-[#8c2434]" />
+      ) : (
+        <ShieldCheck size={18} aria-hidden="true" className="text-[var(--forest)]" />
+      );
+    case 'MESSAGE':
+      return <MessageCircle size={18} aria-hidden="true" className="text-[var(--forest)]" />;
+    case 'OFFER':
+      return <HandHeart size={18} aria-hidden="true" className="text-[var(--forest)]" />;
+    case 'FORUM':
+      return <MessageSquare size={18} aria-hidden="true" className="text-[var(--forest)]" />;
+    default:
+      return <Bell size={18} aria-hidden="true" className="text-[var(--muted)]" />;
+  }
+}
+
 function isSafeInternalHref(href: string): boolean {
-  return href.startsWith('/') && !href.startsWith('//') && !href.includes('\\');
+  if (!href || href !== href.trim()) return false;
+  if (!href.startsWith('/') || href.startsWith('//')) return false;
+  if (href.includes('\\') || /[\u0000-\u001F\u007F]/.test(href)) return false;
+  return true;
 }
 
 export function Notifications() {
@@ -228,7 +279,7 @@ export function Notifications() {
               Bildirimler
             </h1>
             <p className="mt-1.5 text-sm md:text-base text-[var(--muted)]">
-              Yeni mesajlar, talepler ve forum yanıtları, kaçırmadan.
+              Yeni mesajlar, talepler, onay durumları ve forum yanıtları, kaçırmadan.
             </p>
           </div>
 
@@ -302,7 +353,7 @@ export function Notifications() {
             title="Şimdilik her şey sakin."
             description={
               filter === 'ALL'
-                ? 'Yeni mesaj, talep ya da forum yanıtı geldiğinde burada göreceksin.'
+                ? 'Yeni mesaj, talep, onay durumu ya da forum yanıtı geldiğinde burada göreceksin.'
                 : 'Bu kategoride henüz bildirim yok.'
             }
             action={
@@ -331,40 +382,50 @@ export function Notifications() {
                         isUnread ? 'bg-[#f6fae9]' : 'bg-white'
                       }`}
                     >
-                      <div className="flex flex-wrap items-center gap-2">
-                        {isUnread && (
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--forest)]"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="font-bold text-[var(--ink)]">
-                          {notification.title}
+                      <div className="flex items-start gap-3">
+                        <span
+                          className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface)]"
+                          aria-hidden="true"
+                        >
+                          <NotificationTypeIcon notification={notification} />
                         </span>
-                        <StatusBadge
-                          label={TYPE_LABELS[notification.type] ?? notification.type}
-                          tone={notification.type === 'OFFER' ? 'positive' : 'neutral'}
-                        />
-                        {isUnread && (
-                          <span className="text-xs font-bold text-[var(--forest)]">
-                            Okunmadı
-                          </span>
-                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isUnread && (
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--forest)]"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="font-bold text-[var(--ink)] break-words">
+                              {notification.title}
+                            </span>
+                            <StatusBadge
+                              label={TYPE_LABELS[notification.type] ?? notification.type}
+                              tone={notificationBadgeTone(notification)}
+                            />
+                            {isUnread && (
+                              <span className="text-xs font-bold text-[var(--forest)]">
+                                Okunmadı
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
+                            {notification.body}
+                          </p>
+                          <time
+                            className="mt-2 block text-xs text-[var(--muted)]"
+                            dateTime={notification.createdAt}
+                          >
+                            {new Date(notification.createdAt).toLocaleString('tr-TR', {
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </time>
+                        </div>
                       </div>
-                      <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
-                        {notification.body}
-                      </p>
-                      <time
-                        className="mt-2 block text-xs text-[var(--muted)]"
-                        dateTime={notification.createdAt}
-                      >
-                        {new Date(notification.createdAt).toLocaleString('tr-TR', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </time>
                     </button>
                   </li>
                 );

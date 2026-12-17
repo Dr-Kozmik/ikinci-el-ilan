@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { PageContainer } from '@/components/ui';
 import { requireStaff } from '@/features/admin/access';
-import { getVerifiedIdentity } from '@/lib/auth';
 import { AdminNav } from '@/features/admin/client/admin-nav';
+import { getVerifiedIdentity } from '@/lib/auth';
+import { db } from '@/lib/db';
 import { isAdmin } from '@/lib/permissions';
 import './admin.css';
 
@@ -16,11 +17,23 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   // do not re-run on client navigation). Signed-in non-staff members get the 404 here, before any data.
   if (!(await getVerifiedIdentity())) return <>{children}</>;
   const { actor } = await requireStaff('/yonetim');
+  const [pendingListings, pendingTopics] = await Promise.all([
+    db.moderationSubmission.count({
+      where: { universityId: actor.universityId, target: 'LISTING', decision: 'PENDING' },
+    }),
+    db.moderationSubmission.count({
+      where: { universityId: actor.universityId, target: 'FORUM_TOPIC', decision: 'PENDING' },
+    }),
+  ]);
   return (
     <PageContainer className="adm-shell">
       <aside className="adm-aside">
         <p className="adm-aside__role">{isAdmin(actor) ? 'Yönetici' : 'Moderatör'}</p>
-        <AdminNav isAdmin={isAdmin(actor)} />
+        <AdminNav
+          isAdmin={isAdmin(actor)}
+          pendingListings={pendingListings}
+          pendingTopics={pendingTopics}
+        />
       </aside>
       <div className="adm-content">{children}</div>
     </PageContainer>

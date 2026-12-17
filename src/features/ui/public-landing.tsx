@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, GraduationCap, Plus, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, FilePlus2, GraduationCap, Plus, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { ListingGrid, ListingPreviewCard, type ListingCardDTO } from "../../components/listing-card";
 import { ButtonLink, PageContainer } from "../../components/ui";
@@ -68,11 +68,70 @@ export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProp
           <span className="campus-landing-shortcut__icon"><GraduationCap size={23} aria-hidden="true" /></span>
           <span>
             <strong>Öğrenci e-postasıyla giriş</strong>
-            <small>Talip ol, mesajlaş, ilan yayınla</small>
+            <small>Talip ol, mesajlaş, ilan paylaş</small>
           </span>
           <ArrowRight size={17} className="campus-landing-shortcut__arrow" aria-hidden="true" />
         </Link>
       </nav>
+
+      <section aria-labelledby="campus-how-it-works-title" className="campus-landing-section">
+        <div className="campus-landing-section__header">
+          <div>
+            <h2 id="campus-how-it-works-title">Nasıl çalışır?</h2>
+            <p>Her ilan kampüs topluluğu için yayınlanmadan önce gözden geçirilir.</p>
+          </div>
+        </div>
+        <ol className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+          <li className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--forest)]">
+                <FilePlus2 size={20} aria-hidden="true" />
+              </span>
+              <span className="rounded-full bg-[var(--forest-light)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--forest)]">
+                1. Adım
+              </span>
+            </div>
+            <h3 className="mt-3 text-base font-extrabold tracking-tight text-[var(--ink)]">
+              İlanını oluştur
+            </h3>
+            <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
+              Kitabının fotoğrafını ekle, karşılıksız ya da takas olarak onaya gönder.
+            </p>
+          </li>
+          <li className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--forest)]">
+                <ShieldCheck size={20} aria-hidden="true" />
+              </span>
+              <span className="rounded-full bg-[var(--forest-light)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--forest)]">
+                2. Adım
+              </span>
+            </div>
+            <h3 className="mt-3 text-base font-extrabold tracking-tight text-[var(--ink)]">
+              İlanın yönetici tarafından incelenir
+            </h3>
+            <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
+              Güvenli kampüs deneyimi için her ilan yayınlanmadan önce kontrol edilir.
+            </p>
+          </li>
+          <li className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--forest)]">
+                <CheckCircle2 size={20} aria-hidden="true" />
+              </span>
+              <span className="rounded-full bg-[var(--forest-light)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--forest)]">
+                3. Adım
+              </span>
+            </div>
+            <h3 className="mt-3 text-base font-extrabold tracking-tight text-[var(--ink)]">
+              Onaylanınca yayına girer
+            </h3>
+            <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
+              İhtiyacı olan öğrenci talip olur, kampüste ortak bir alanda buluşursunuz.
+            </p>
+          </li>
+        </ol>
+      </section>
 
       {samples.length > 0 && (
         <section aria-labelledby="campus-sample-title" className="campus-landing-section">
