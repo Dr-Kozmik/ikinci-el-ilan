@@ -60,7 +60,7 @@ export default function AboutPage() {
           <p className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
             &ldquo;Sende durmasın, geleceğe ulaşsın.&rdquo;
           </p>
-          <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-[#dce6f2] sm:text-base">
+          <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-[var(--on-dark-muted)] sm:text-base">
             Her dönem sonunda dolaplarda bekleyen ders kitapları, notlar, mühendislik araç gereçleri ve dijital
             kaynaklar bir başka öğrencinin eğitim yolculuğuna doğrudan katkı sunabilir. Kampüs360, bu paylaşımı
             tamamen karşılıksız dayanışma temelinde düzenler.

@@ -97,7 +97,7 @@ export default function HowItWorksPage() {
         <Card className="flex flex-col items-start justify-between gap-4 bg-navy text-canvas sm:flex-row sm:items-center">
           <div className="space-y-1">
             <h2 className="text-lg font-extrabold">Paylaşmaya ya da keşfetmeye hazır mısın?</h2>
-            <p className="text-sm text-[#dce6f2]">
+            <p className="text-sm text-[var(--on-dark-muted)]">
               Onaylı ilanları hemen inceleyebilir veya elindeki materyali onaya gönderebilirsin.
             </p>
           </div>

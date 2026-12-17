@@ -19,6 +19,7 @@ Kampüs360 targets Akdeniz Üniversitesi Mühendislik Fakültesi students and gr
   - `--accent` (`#FF9000`): primary CTAs (`İlan paylaş`, `Onaya gönder`). Foreground MUST always be `--navy` (`7.8:1` contrast); white on `#FF9000` (`2.3:1`) is forbidden because it fails WCAG AA.
   - `--support` (`#62DCC4`): turquoise focus-ring companion and dark-surface highlight (`10.6:1` on `--navy`); never used as text on light surfaces (`--support-ink` `#0c5e52` is used on light surfaces for `>= 7.0:1`).
   - `--canvas` (`#FFFFFF`) and `--surface` (`#F7F8FA`): crisp white and cool off-white surfaces.
+- **Poster palette addendum (2026-12-17)**: After the owner printed the 50x70 Kampüs360 poster, the token values were retuned to the poster (navy `#011a46`, orange `#fc9000`, turquoise `#66e4c6`, navy-tinted neutrals, Montserrat). Header, footer and mobile bottom nav became navy brand surfaces; structure, routes and ADR-012 navigation are unchanged. Current values and ratios live in `docs/DESIGN.md`; the values above are historical.
 - **Shared primitives & automated contrast gate**: Shared UI primitives and tokens are consolidated under `src/features/ui`; `tests/unit/design-contrast.test.ts` verifies WCAG AA ratios for every token pair and guards against forest/lime CSS regressions.
 - **Rejected alternative**: Generating a new logo/brand mark in this milestone was rejected to respect the owner's explicit deferral.
 

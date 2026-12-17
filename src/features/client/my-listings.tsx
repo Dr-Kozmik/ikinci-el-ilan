@@ -378,7 +378,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
               className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-bold transition-colors ${
                 isCurrent
                   ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#9bb1cc] hover:bg-[var(--navy-soft)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--navy)] hover:bg-[var(--navy-soft)]'
               }`}
             >
               <span>{tab.label}</span>
@@ -502,7 +502,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                     />
                   ) : item.materialType === 'DIGITAL' ? (
                     <div
-                      className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-[#3d5575]"
+                      className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-[var(--muted)]"
                       aria-hidden="true"
                     >
                       <DigitalThumbnailIcon kind={item.fileKinds?.[0]} />
@@ -511,7 +511,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                       </span>
                     </div>
                   ) : (
-                    <div className="grid h-full w-full place-items-center text-[#3d5575]" aria-hidden="true">
+                    <div className="grid h-full w-full place-items-center text-[var(--muted)]" aria-hidden="true">
                       <CategoryThumbnailIcon category={item.category} />
                     </div>
                   )}

@@ -1,32 +1,40 @@
 @import "tailwindcss";
 
 :root {
+  /* Poster palette (Kampüs360 50x70 afiş): deep navy #011a46, orange #fc9000 (PAYLAŞ), turquoise #66e4c6 (FAYDALAN).
+     Light neutrals are tints of the poster navy so content surfaces stay in the same colour family. */
   --canvas: #ffffff;
-  --surface: #f7f8fa;
-  --border: #e2e7ef;
-  --control-border: #707d8f;
-  --navy: #061832;
-  --navy-deep: #041022;
-  --navy-soft: #edf2f8;
-  --accent: #ff9000;
-  --accent-hover: #e68200;
-  --accent-border: #c26d00;
-  --accent-ink: #a35500;
-  --support: #62dcc4;
-  --support-soft: #e6f8f4;
-  --support-ink: #0c5e52;
-  --ink: #111827;
-  --muted: #505b6b;
+  --surface: #f4f7fc;
+  --border: #dce4f0;
+  --control-border: #6b7a95;
+  --navy: #011a46;
+  --navy-deep: #00112f;
+  --navy-raised: #0a2a62;
+  --navy-line: #2b4c85;
+  --navy-soft: #e8eef8;
+  --on-dark-muted: #d6e0f0;
+  --on-dark-border: #8aa0c4;
+  --accent: #fc9000;
+  --accent-hover: #e88400;
+  --accent-border: #b06400;
+  --accent-ink: #9a4f00;
+  --support: #66e4c6;
+  --support-soft: #e3f8f2;
+  --support-ink: #0b5e50;
+  --ink: #0b1a33;
+  --muted: #4b5a74;
   --critical: #b02233;
   --critical-soft: #fdf2f4;
-  --focus: #061832;
+  --attention-soft: #fff2dc;
+  --attention-ink: #7a4200;
+  --focus: #011a46;
   --radius-control: 8px;
   --radius-card: 12px;
   --radius-hero: 16px;
   --page-width: 1440px;
   --page-gutter: 16px;
   --mobile-nav-height: 64px;
-  --campus-font: Geist, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --campus-font: var(--font-montserrat), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --duration-ui: 160ms;
 }
 
@@ -37,6 +45,7 @@
   --color-navy: var(--navy);
   --color-navy-deep: var(--navy-deep);
   --color-navy-soft: var(--navy-soft);
+  --color-navy-raised: var(--navy-raised);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-support: var(--support);
@@ -64,6 +73,8 @@ body {
   background: var(--support);
   color: var(--navy);
 }
+
+h1, h2, h3 { font-weight: 800; }
 
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -110,11 +121,30 @@ body {
 
 .campus-skip-link:focus { transform: translateY(0); }
 
+/* Brand header: poster navy with white wordmark, white search field and turquoise focus on dark. */
 .campus-header {
-  border-bottom: 1px solid var(--border);
-  background: var(--canvas);
+  border-bottom: 1px solid var(--navy-deep);
+  background: var(--navy);
+  color: var(--canvas);
   padding-top: env(safe-area-inset-top);
 }
+
+.campus-header :focus-visible,
+.campus-bottom-nav :focus-visible,
+.campus-site-footer :focus-visible {
+  outline-color: var(--support);
+  box-shadow: 0 0 0 4px rgb(102 228 198 / 35%);
+}
+
+.campus-header .campus-profile-menu__dropdown :focus-visible {
+  outline-color: var(--focus);
+  box-shadow: 0 0 0 4px var(--support);
+}
+
+.campus-header .campus-button--ghost { color: var(--canvas); }
+.campus-header .campus-button--ghost:hover { background: var(--navy-raised); }
+.campus-header .campus-button--secondary { border-color: var(--on-dark-border); background: transparent; color: var(--canvas); }
+.campus-header .campus-button--secondary:hover { background: var(--navy-raised); }
 
 .campus-header__body {
   display: grid;
@@ -132,16 +162,17 @@ body {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  color: var(--navy);
-  font-size: 1.625rem;
-  font-weight: 850;
+  color: var(--canvas);
+  font-size: 1.5rem;
+  font-style: italic;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.035em;
   white-space: nowrap;
 }
 
 .campus-wordmark span {
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 
 .campus-wordmark__mark {
@@ -164,7 +195,7 @@ body {
   align-items: center;
   padding: 8px 11px;
   border-radius: var(--radius-control);
-  color: var(--ink);
+  color: var(--on-dark-muted);
   font-size: 0.875rem;
   font-weight: 650;
   white-space: nowrap;
@@ -172,14 +203,15 @@ body {
 }
 
 .campus-primary-nav a:hover {
-  background: var(--navy-soft);
-  color: var(--navy);
+  background: var(--navy-raised);
+  color: var(--canvas);
 }
 
 .campus-primary-nav a[aria-current] {
-  background: var(--navy-soft);
-  color: var(--navy);
+  background: var(--navy-raised);
+  color: var(--canvas);
   font-weight: 750;
+  box-shadow: inset 0 -2px 0 var(--support);
 }
 
 .campus-search {
@@ -188,17 +220,17 @@ body {
   min-width: 0;
   min-height: 44px;
   align-items: stretch;
-  border: 1px solid var(--control-border);
+  border: 1px solid var(--canvas);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--canvas);
   color: var(--navy);
 }
 
 .campus-search:focus-within {
   border-color: var(--focus);
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--support);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--support);
+  box-shadow: 0 0 0 4px rgb(102 228 198 / 35%);
 }
 
 .campus-search__submit {
@@ -251,12 +283,13 @@ body {
   height: 44px;
   place-items: center;
   border-radius: var(--radius-control);
-  color: var(--navy);
+  color: var(--canvas);
   transition: background-color var(--duration-ui), color var(--duration-ui);
 }
 
 .campus-header-nav__icon:hover,
-.campus-header-nav__icon[aria-current] { background: var(--navy-soft); }
+.campus-header-nav__icon[aria-current] { background: var(--navy-raised); }
+.campus-header-nav__icon[aria-current] { color: var(--support); }
 
 .campus-header-nav__desktop-only,
 .campus-header-nav .campus-header-nav__publish { display: none; }
@@ -279,7 +312,7 @@ body {
   font-size: 0.6875rem;
   font-weight: 800;
   line-height: 1;
-  box-shadow: 0 0 0 2px var(--canvas);
+  box-shadow: 0 0 0 2px var(--navy);
 }
 
 .campus-profile-menu {
@@ -290,9 +323,9 @@ body {
 .campus-profile-menu__trigger {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--navy-line);
   border-radius: var(--radius-control);
-  background: var(--canvas);
+  background: transparent;
 }
 
 .campus-profile-menu__link {
@@ -301,30 +334,32 @@ body {
   height: 44px;
   place-items: center;
   border-radius: var(--radius-control) 0 0 var(--radius-control);
-  color: var(--navy);
+  color: var(--canvas);
   transition: background-color var(--duration-ui);
 }
 
 .campus-profile-menu__link:hover,
 .campus-profile-menu__link[aria-current] {
-  background: var(--navy-soft);
+  background: var(--navy-raised);
 }
+
+.campus-profile-menu__link[aria-current] { color: var(--support); }
 
 .campus-profile-menu__toggle {
   display: grid;
   width: 32px;
   height: 44px;
   place-items: center;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--navy-line);
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
-  color: var(--navy);
+  color: var(--canvas);
   cursor: pointer;
   transition: background-color var(--duration-ui);
 }
 
 .campus-profile-menu__toggle:hover,
 .campus-profile-menu__toggle[aria-expanded="true"] {
-  background: var(--navy-soft);
+  background: var(--navy-raised);
 }
 
 .campus-profile-menu__dropdown {
@@ -337,7 +372,8 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--canvas);
-  box-shadow: 0 12px 32px rgb(6 24 50 / 12%);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(1 26 70 / 18%);
 }
 
 .campus-profile-menu__header {
@@ -375,9 +411,9 @@ body {
   position: fixed;
   inset: auto 0 0;
   z-index: 20;
-  border-top: 1px solid var(--border);
-  background: var(--canvas);
-  box-shadow: 0 -4px 24px rgb(6 24 50 / 6%);
+  border-top: 1px solid var(--navy-line);
+  background: var(--navy);
+  box-shadow: 0 -4px 24px rgb(1 26 70 / 18%);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -397,7 +433,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  color: var(--muted);
+  color: var(--on-dark-muted);
   font-size: 0.6875rem;
   font-weight: 650;
   line-height: 1.15;
@@ -405,8 +441,8 @@ body {
 }
 
 .campus-bottom-nav a:hover,
-.campus-bottom-nav a[aria-current],
-.campus-bottom-nav .campus-bottom-nav__publish { color: var(--navy); }
+.campus-bottom-nav .campus-bottom-nav__publish { color: var(--canvas); }
+.campus-bottom-nav a[aria-current] { color: var(--support); }
 .campus-bottom-nav a:focus-visible { outline-offset: -3px; box-shadow: none; }
 
 .campus-bottom-nav__icon {
@@ -418,7 +454,7 @@ body {
   border-radius: var(--radius-control);
 }
 
-.campus-bottom-nav a[aria-current] .campus-bottom-nav__icon { background: var(--navy-soft); }
+.campus-bottom-nav a[aria-current] .campus-bottom-nav__icon { background: var(--navy-raised); }
 .campus-bottom-nav .campus-bottom-nav__publish .campus-bottom-nav__icon {
   background: var(--accent);
   color: var(--navy);
@@ -440,14 +476,14 @@ body {
   font-size: 0.625rem;
   font-weight: 800;
   line-height: 1;
-  box-shadow: 0 0 0 2px var(--canvas);
+  box-shadow: 0 0 0 2px var(--navy);
 }
 
 .campus-site-footer {
   margin-top: clamp(32px, 5vw, 56px);
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
+  border-top: 1px solid var(--navy-deep);
+  background: var(--navy);
+  color: var(--on-dark-muted);
 }
 
 .campus-site-footer__inner {
@@ -472,21 +508,24 @@ body {
 .campus-site-footer__wordmark {
   display: inline-flex;
   align-items: center;
-  color: var(--navy);
+  color: var(--canvas);
   font-size: 1.25rem;
-  font-weight: 850;
-  letter-spacing: -0.05em;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: -0.035em;
   line-height: 1.1;
 }
 
 .campus-site-footer__wordmark span {
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 
 .campus-site-footer__wordmark .campus-wordmark__mark { height: 0.8em; }
 
 .campus-site-footer__slogan {
-  color: var(--muted);
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -504,7 +543,7 @@ body {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  color: var(--navy);
+  color: var(--canvas);
   font-size: 0.8125rem;
   font-weight: 650;
   text-decoration: none;
@@ -517,8 +556,8 @@ body {
 
 .campus-site-footer__disclaimer {
   padding-top: 14px;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
+  border-top: 1px solid var(--navy-line);
+  color: var(--on-dark-muted);
   font-size: 0.8125rem;
   line-height: 1.5;
 }
@@ -531,7 +570,7 @@ body {
   padding: 10px var(--page-gutter);
   border-bottom: 1px solid #ebd599;
   background: #fff7df;
-  color: #633d05;
+  color: #633d05; /* offline notice: warm amber, distinct from the brand orange CTA */
   font-size: 0.875rem;
 }
 
@@ -567,8 +606,9 @@ body {
 .campus-button--secondary:hover,
 .campus-button--ghost:hover { background: var(--navy-soft); }
 .campus-button--ghost { color: var(--navy); }
-.campus-button--on-dark { border-color: #9bb1cc; background: var(--navy); color: var(--canvas); }
-.campus-button--on-dark:hover { background: var(--navy-deep); }
+/* On dark surfaces the secondary action is the poster's turquoise "FAYDALAN" side. */
+.campus-button--on-dark { border-color: var(--support); background: transparent; color: var(--canvas); }
+.campus-button--on-dark:hover { background: var(--navy-raised); }
 .campus-button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .campus-card {
@@ -616,7 +656,7 @@ body {
 }
 
 .campus-badge--positive { background: var(--support-soft); color: var(--support-ink); }
-.campus-badge--attention { background: #fff2dc; color: #7a4200; }
+.campus-badge--attention { background: var(--attention-soft); color: var(--attention-ink); }
 .campus-badge--negative { background: var(--critical-soft); color: var(--critical); }
 
 .campus-state {
@@ -644,7 +684,7 @@ body {
 }
 
 .campus-state__icon svg { width: 24px; height: 24px; }
-.campus-state__title { color: var(--navy); font-size: clamp(1.375rem, 3vw, 1.875rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.04em; }
+.campus-state__title { color: var(--navy); font-size: clamp(1.375rem, 3vw, 1.875rem); font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
 .campus-state__description { max-width: 42ch; margin-top: 8px; color: var(--muted); }
 .campus-state__actions { margin-top: 20px; }
 .campus-route-state { padding-block: clamp(28px, 8vw, 96px); }
@@ -663,7 +703,7 @@ body {
 @keyframes campus-pulse { 50% { opacity: 0.6; } }
 
 .campus-route-skeleton { padding-block: clamp(24px, 5vw, 56px); }
-.campus-skeleton { border-radius: var(--radius-control); background: #e8edf3; animation: campus-pulse 1.6s ease-in-out infinite; }
+.campus-skeleton { border-radius: var(--radius-control); background: var(--navy-soft); animation: campus-pulse 1.6s ease-in-out infinite; }
 .campus-route-skeleton__title { width: min(270px, 65%); height: 28px; }
 .campus-route-skeleton__lead { width: min(400px, 80%); height: 15px; margin: 14px 0 24px; }
 .campus-route-skeleton__card { padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-card); }
@@ -697,8 +737,8 @@ body {
 
 .campus-listing--linked:hover,
 .campus-listing--linked:focus-within {
-  border-color: #b4c2d4;
-  box-shadow: 0 8px 24px rgb(6 24 50 / 8%);
+  border-color: var(--on-dark-border);
+  box-shadow: 0 8px 24px rgb(1 26 70 / 10%);
 }
 
 .campus-listing__media {
@@ -715,7 +755,7 @@ body {
   display: grid;
   height: 100%;
   place-items: center;
-  color: #3d5575;
+  color: var(--navy-line);
   background: var(--navy-soft);
 }
 
@@ -769,7 +809,7 @@ body {
   color: var(--navy);
   font-size: clamp(1.0625rem, 2.4vw, 1.375rem);
   font-weight: 800;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 
 .campus-listing__context,
@@ -825,22 +865,24 @@ body {
   background: var(--accent);
 }
 
+/* Poster headline treatment: uppercase, heavy, white line + orange line. */
 .campus-hero h1 {
-  font-size: clamp(1.625rem, 4vw, 3.125rem);
-  font-weight: 850;
-  line-height: 1.04;
-  letter-spacing: -0.057em;
+  font-size: clamp(1.5rem, 3.6vw, 2.875rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
-.campus-hero h1 em { color: var(--support); font-style: normal; }
-.campus-hero__description { display: none; max-width: 46ch; margin-top: 13px; color: #dce6f2; }
+.campus-hero h1 em { display: block; color: var(--accent); font-style: normal; }
+.campus-hero__description { display: none; max-width: 46ch; margin-top: 13px; color: var(--on-dark-muted); }
 .campus-hero__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
 .campus-hero__actions .campus-button { padding-inline: 12px; }
 .campus-hero :focus-visible,
 .campus-landing-promo :focus-visible {
   outline-color: var(--support);
-  box-shadow: 0 0 0 4px rgb(98 220 196 / 30%);
+  box-shadow: 0 0 0 4px rgb(102 228 198 / 35%);
 }
 
 .campus-hero__art {
@@ -883,9 +925,9 @@ body {
   top: 18px;
   left: 79px;
   transform: rotate(-20deg);
-  border: 1px solid #355780;
-  border-left: 9px solid #1e3a5f;
-  background: #122744;
+  border: 1px solid var(--navy-line);
+  border-left: 9px solid var(--navy-line);
+  background: var(--navy-raised);
   box-shadow: 7px 7px 0 var(--navy-deep);
 }
 
@@ -897,11 +939,11 @@ body {
   gap: 8px;
   padding: 28px 20px;
   transform: rotate(14deg);
-  border: 1px solid #ffd299;
+  border: 1px solid var(--accent-hover);
   border-left: 9px solid var(--accent-border);
   background: var(--accent);
   color: var(--navy);
-  box-shadow: 4px 6px 0 #dce6f2, 9px 12px 0 var(--navy-deep);
+  box-shadow: 4px 6px 0 var(--on-dark-muted), 9px 12px 0 var(--navy-deep);
 }
 
 .campus-hero__book--front svg { margin-bottom: 12px; }
@@ -929,7 +971,7 @@ body {
   transition: background-color var(--duration-ui), border-color var(--duration-ui);
 }
 
-.campus-landing-shortcut:hover { border-color: #9bb1cc; background: var(--navy-soft); }
+.campus-landing-shortcut:hover { border-color: var(--on-dark-border); background: var(--navy-soft); }
 
 .campus-landing-shortcut__icon {
   display: grid;
@@ -961,9 +1003,19 @@ body {
 .campus-landing-section__header h2 {
   color: var(--navy);
   font-size: clamp(1.5rem, 3vw, 2.125rem);
-  font-weight: 850;
+  font-weight: 800;
   line-height: 1.15;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.02em;
+}
+
+.campus-landing-section__header h2::after {
+  display: block;
+  width: 44px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  content: "";
 }
 
 .campus-landing-section__header p { margin-top: 5px; color: var(--muted); font-size: 0.875rem; }
@@ -983,8 +1035,8 @@ body {
 }
 
 .campus-landing-promo > svg { margin-bottom: 3px; color: var(--support); }
-.campus-landing-promo h3 { font-size: clamp(1.125rem, 2vw, 1.5rem); font-weight: 800; line-height: 1.12; letter-spacing: -0.035em; }
-.campus-landing-promo p { color: #dce6f2; font-size: 0.8125rem; }
+.campus-landing-promo h3 { font-size: clamp(1.125rem, 2vw, 1.5rem); font-weight: 800; line-height: 1.12; letter-spacing: -0.02em; }
+.campus-landing-promo p { color: var(--on-dark-muted); font-size: 0.8125rem; }
 .campus-landing-promo .campus-button { margin-top: 8px; }
 
 .campus-landing-footer {

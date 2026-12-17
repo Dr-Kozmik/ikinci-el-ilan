@@ -11,7 +11,7 @@ describe('WCAG 2.1 contrast calculation', () => {
     expect(relativeLuminance('#ffffff')).toBeCloseTo(1, 6);
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
     expect(contrastRatio('#ffffff', '#ffffff')).toBeCloseTo(1, 5);
-    expect(contrastRatio('#061832', '#ff9000')).toBeGreaterThan(7.0);
+    expect(contrastRatio('#011a46', '#fc9000')).toBeGreaterThan(7.0);
   });
 
   it('proves white text on orange CTA fails WCAG AA (must always pair with --navy)', () => {
@@ -45,21 +45,21 @@ describe('CSS stylesheets define academic tokens with zero forest/lime remnants'
   it('defines core navy, accent, support, and neutral tokens in globals.css', () => {
     for (const token of [
       '--canvas: #ffffff;',
-      '--surface: #f7f8fa;',
-      '--border: #e2e7ef;',
-      '--control-border: #707d8f;',
-      '--navy: #061832;',
-      '--navy-deep: #041022;',
-      '--navy-soft: #edf2f8;',
-      '--accent: #ff9000;',
-      '--accent-hover: #e68200;',
-      '--support: #62dcc4;',
-      '--support-soft: #e6f8f4;',
-      '--support-ink: #0c5e52;',
-      '--ink: #111827;',
-      '--muted: #505b6b;',
+      '--surface: #f4f7fc;',
+      '--border: #dce4f0;',
+      '--control-border: #6b7a95;',
+      '--navy: #011a46;',
+      '--navy-deep: #00112f;',
+      '--navy-soft: #e8eef8;',
+      '--accent: #fc9000;',
+      '--accent-hover: #e88400;',
+      '--support: #66e4c6;',
+      '--support-soft: #e3f8f2;',
+      '--support-ink: #0b5e50;',
+      '--ink: #0b1a33;',
+      '--muted: #4b5a74;',
       '--critical: #b02233;',
-      '--focus: #061832;',
+      '--focus: #011a46;',
     ]) {
       expect(globalsCss).toContain(token);
     }

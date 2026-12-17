@@ -7,12 +7,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Cloud,
+  CloudDownload,
   Compass,
   FileText,
   NotebookText,
   Pause,
   Play,
   Plus,
+  RotateCw,
   Ruler,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
@@ -27,6 +29,7 @@ type HeroSlide = {
   readonly visual: ReactNode;
 };
 
+/** Poster pairing: PAYLAŞ (orange, give) and FAYDALAN (turquoise, receive) around the 360 loop. */
 function SlideOneVisual() {
   return (
     <div className="relative flex h-full w-full items-center justify-center p-2" aria-hidden="true">
@@ -38,56 +41,35 @@ function SlideOneVisual() {
       >
         <defs>
           <pattern id="hero-grid-1" width="24" height="24" patternUnits="userSpaceOnUse">
-            <path d="M 24 0 L 0 0 0 24" stroke="#62dcc4" strokeWidth="0.6" strokeOpacity="0.45" />
+            <path d="M 24 0 L 0 0 0 24" stroke="#66e4c6" strokeWidth="0.6" strokeOpacity="0.45" />
           </pattern>
         </defs>
         <rect width="280" height="220" fill="url(#hero-grid-1)" />
-        <ellipse
-          cx="140"
-          cy="112"
-          rx="106"
-          ry="74"
-          transform="rotate(-12 140 112)"
-          stroke="#62dcc4"
-          strokeWidth="1.5"
-          strokeDasharray="6 6"
-        />
       </svg>
 
-      <div className="relative grid w-full max-w-[272px] grid-cols-2 gap-3">
-        <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#0b2345] p-3.5 shadow-sm">
-          <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--navy)]">
+      <div className="relative grid w-full max-w-[292px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2.5">
+        <div className="flex flex-col gap-4 rounded-[var(--radius-card)] bg-[var(--accent)] p-3.5 text-[var(--navy)]">
+          <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] bg-[var(--navy)] text-[var(--accent)]">
             <BookOpen size={19} strokeWidth={2} />
           </span>
-          <div className="mt-4 space-y-1.5">
-            <span className="block h-1.5 w-16 rounded-full bg-white/85" />
-            <span className="block h-1.5 w-11 rounded-full bg-[#62dcc4]/75" />
+          <div>
+            <span className="block text-sm font-extrabold uppercase tracking-wide">Paylaş</span>
+            <span className="mt-1 block text-[0.6875rem] font-semibold leading-snug">Kullanmadığın kaynakları aktar</span>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#0f2c54] p-3.5 shadow-sm">
-          <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] bg-[#173966] text-[var(--support)]">
-            <NotebookText size={19} strokeWidth={1.9} />
-          </span>
-          <div className="mt-4 space-y-1.5">
-            <span className="block h-1.5 w-14 rounded-full bg-white/80" />
-            <span className="block h-1.5 w-10 rounded-full bg-white/40" />
-          </div>
-        </div>
+        <span className="grid h-10 w-10 self-center place-items-center rounded-full border border-[var(--navy-line)] bg-[var(--navy)] text-[var(--accent)]">
+          <RotateCw size={19} strokeWidth={2.4} />
+        </span>
 
-        <div className="col-span-2 flex items-center justify-between rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#081d3a] px-3.5 py-3">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-8 w-8 place-items-center rounded-[var(--radius-control)] bg-[#14335c] text-[var(--support)]">
-              <FileText size={17} strokeWidth={1.9} />
-            </span>
-            <div className="space-y-1">
-              <span className="block h-1.5 w-20 rounded-full bg-white/85" />
-              <span className="block h-1.5 w-12 rounded-full bg-[#dce6f2]/55" />
-            </div>
-          </div>
-          <span className="grid h-8 w-8 place-items-center rounded-[var(--radius-control)] border border-[#2d4a6e] bg-[#0e294e] text-[var(--support)]">
-            <Cloud size={17} strokeWidth={1.9} />
+        <div className="flex flex-col gap-4 rounded-[var(--radius-card)] bg-[var(--support)] p-3.5 text-[var(--navy)]">
+          <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] bg-[var(--navy)] text-[var(--support)]">
+            <CloudDownload size={19} strokeWidth={2} />
           </span>
+          <div>
+            <span className="block text-sm font-extrabold uppercase tracking-wide">Faydalan</span>
+            <span className="mt-1 block text-[0.6875rem] font-semibold leading-snug">İhtiyacın olana kolayca ulaş</span>
+          </div>
         </div>
       </div>
     </div>
@@ -103,12 +85,12 @@ function SlideTwoVisual() {
         className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
         focusable="false"
       >
-        <circle cx="210" cy="48" r="56" stroke="#62dcc4" strokeWidth="1.2" strokeOpacity="0.5" />
-        <circle cx="72" cy="176" r="44" stroke="#ff9000" strokeWidth="1.2" strokeOpacity="0.45" />
+        <circle cx="210" cy="48" r="56" stroke="#66e4c6" strokeWidth="1.2" strokeOpacity="0.5" />
+        <circle cx="72" cy="176" r="44" stroke="#fc9000" strokeWidth="1.2" strokeOpacity="0.45" />
       </svg>
 
       <div className="relative flex w-full max-w-[272px] items-stretch gap-3">
-        <div className="flex flex-1 flex-col justify-between rounded-[var(--radius-card)] border border-[#ffbe6b]/45 border-l-[6px] border-l-[var(--accent-border)] bg-[var(--accent)] p-4 text-[var(--navy)]">
+        <div className="flex flex-1 flex-col justify-between rounded-[var(--radius-card)] border border-[var(--accent-hover)]/45 border-l-[6px] border-l-[var(--accent-border)] bg-[var(--accent)] p-4 text-[var(--navy)]">
           <BookOpen size={28} strokeWidth={1.9} />
           <div className="mt-6 space-y-2">
             <span className="block h-1.5 w-full rounded-full bg-[var(--navy)]/60" />
@@ -117,16 +99,16 @@ function SlideTwoVisual() {
           </div>
         </div>
 
-        <div className="flex flex-1 flex-col justify-between rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#0b2345] p-4">
+        <div className="flex flex-1 flex-col justify-between rounded-[var(--radius-card)] border border-[var(--navy-line)] bg-[var(--navy-raised)] p-4">
           <div className="flex items-center justify-between">
-            <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] bg-[#14335c] text-[var(--support)]">
+            <span className="grid h-9 w-9 place-items-center rounded-[var(--radius-control)] bg-[var(--navy-deep)] text-[var(--support)]">
               <NotebookText size={19} strokeWidth={1.9} />
             </span>
-            <FileText size={18} className="text-[#dce6f2]/75" strokeWidth={1.8} />
+            <FileText size={18} className="text-[var(--on-dark-muted)]/75" strokeWidth={1.8} />
           </div>
           <div className="mt-5 space-y-2">
             <span className="block h-1.5 w-full rounded-full bg-white/80" />
-            <span className="block h-1.5 w-5/6 rounded-full bg-[#62dcc4]/75" />
+            <span className="block h-1.5 w-5/6 rounded-full bg-[var(--support)]/75" />
             <span className="block h-1.5 w-2/3 rounded-full bg-white/45" />
             <span className="block h-1.5 w-4/5 rounded-full bg-white/30" />
           </div>
@@ -145,22 +127,22 @@ function SlideThreeVisual() {
         className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
         focusable="false"
       >
-        <path d="M24 180 H256 M48 28 V192" stroke="#62dcc4" strokeWidth="1.2" strokeOpacity="0.55" />
-        <path d="M48 48 H60 M48 76 H56 M48 104 H60 M48 132 H56 M48 160 H60" stroke="#62dcc4" strokeWidth="1.2" />
+        <path d="M24 180 H256 M48 28 V192" stroke="#66e4c6" strokeWidth="1.2" strokeOpacity="0.55" />
+        <path d="M48 48 H60 M48 76 H56 M48 104 H60 M48 132 H56 M48 160 H60" stroke="#66e4c6" strokeWidth="1.2" />
       </svg>
 
       <div className="relative grid w-full max-w-[272px] grid-cols-2 gap-3">
-        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#0b2345] p-3.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[#14335c] text-[var(--support)]">
+        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[var(--navy-line)] bg-[var(--navy-raised)] p-3.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--navy-deep)] text-[var(--support)]">
             <Compass size={19} strokeWidth={1.9} />
           </span>
           <div className="min-w-0 flex-1 space-y-1.5">
             <span className="block h-1.5 w-12 rounded-full bg-white/80" />
-            <span className="block h-1.5 w-8 rounded-full bg-[#62dcc4]/70" />
+            <span className="block h-1.5 w-8 rounded-full bg-[var(--support)]/70" />
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#0b2345] p-3.5">
+        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[var(--navy-line)] bg-[var(--navy-raised)] p-3.5">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--navy)]">
             <Ruler size={19} strokeWidth={2} />
           </span>
@@ -170,8 +152,8 @@ function SlideThreeVisual() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#0f2c54] p-3.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[#173966] text-[var(--support)]">
+        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[var(--navy-line)] bg-[var(--navy-raised)] p-3.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--navy-deep)] text-[var(--support)]">
             <Calculator size={19} strokeWidth={1.9} />
           </span>
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -180,13 +162,13 @@ function SlideThreeVisual() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[#2d4a6e] bg-[#081d3a] p-3.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[#14335c] text-[var(--support)]">
+        <div className="flex items-center gap-2.5 rounded-[var(--radius-card)] border border-[var(--navy-line)] bg-[var(--navy-deep)] p-3.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--navy-deep)] text-[var(--support)]">
             <Cloud size={19} strokeWidth={1.9} />
           </span>
           <div className="min-w-0 flex-1 space-y-1.5">
             <span className="block h-1.5 w-12 rounded-full bg-white/80" />
-            <span className="block h-1.5 w-10 rounded-full bg-[#62dcc4]/70" />
+            <span className="block h-1.5 w-10 rounded-full bg-[var(--support)]/70" />
           </div>
         </div>
       </div>
@@ -301,7 +283,7 @@ export function HeroSlider() {
             {slide.headingLead}
             <em>{slide.headingHighlight}</em>
           </h1>
-          <p className="mt-3 max-w-[48ch] text-sm leading-relaxed text-[#dce6f2] sm:mt-4 sm:text-base">
+          <p className="mt-3 max-w-[48ch] text-sm leading-relaxed text-[var(--on-dark-muted)] sm:mt-4 sm:text-base">
             {slide.description}
           </p>
           <div className="campus-hero__actions mt-5 sm:mt-6">
@@ -316,7 +298,7 @@ export function HeroSlider() {
           </div>
         </div>
 
-        <div className="hidden min-h-[210px] items-center justify-center rounded-[var(--radius-card)] border border-[#1d395e] bg-[var(--navy-deep)]/65 p-4 md:flex">
+        <div className="hidden min-h-[210px] items-center justify-center rounded-[var(--radius-card)] border border-[var(--navy-line)] bg-[var(--navy-deep)]/65 p-4 md:flex">
           {slide.visual}
         </div>
       </div>
@@ -353,7 +335,7 @@ export function HeroSlider() {
             aria-pressed={isPaused}
             aria-label={isPaused ? 'Oynat' : 'Duraklat'}
             onClick={() => setIsPaused((prev) => !prev)}
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[#9bb1cc] bg-[var(--navy)] px-2.5 text-xs font-bold text-white transition-colors hover:bg-[var(--navy-deep)] sm:px-3"
+            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--on-dark-border)] bg-[var(--navy)] px-2.5 text-xs font-bold text-white transition-colors hover:bg-[var(--navy-deep)] sm:px-3"
           >
             {isPaused ? (
               <Play size={15} aria-hidden="true" />
@@ -367,7 +349,7 @@ export function HeroSlider() {
             type="button"
             aria-label="Önceki slayt"
             onClick={goToPrevious}
-            className="grid min-h-[44px] min-w-[44px] cursor-pointer place-items-center rounded-[var(--radius-control)] border border-[#9bb1cc] bg-[var(--navy)] text-white transition-colors hover:bg-[var(--navy-deep)]"
+            className="grid min-h-[44px] min-w-[44px] cursor-pointer place-items-center rounded-[var(--radius-control)] border border-[var(--on-dark-border)] bg-[var(--navy)] text-white transition-colors hover:bg-[var(--navy-deep)]"
           >
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
@@ -376,7 +358,7 @@ export function HeroSlider() {
             type="button"
             aria-label="Sonraki slayt"
             onClick={goToNext}
-            className="grid min-h-[44px] min-w-[44px] cursor-pointer place-items-center rounded-[var(--radius-control)] border border-[#9bb1cc] bg-[var(--navy)] text-white transition-colors hover:bg-[var(--navy-deep)]"
+            className="grid min-h-[44px] min-w-[44px] cursor-pointer place-items-center rounded-[var(--radius-control)] border border-[var(--on-dark-border)] bg-[var(--navy)] text-white transition-colors hover:bg-[var(--navy-deep)]"
           >
             <ChevronRight size={18} aria-hidden="true" />
           </button>

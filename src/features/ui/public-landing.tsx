@@ -48,16 +48,25 @@ const CATEGORY_METADATA: Record<ListingCategoryValue, { icon: ReactNode; subtitl
   },
 };
 
+/** Poster colour coding: PAYLAŞ (give) = orange, FAYDALAN (receive) = turquoise, everything else = navy. */
+const STEP_ICON_TONES = {
+  give: 'bg-[var(--accent)] text-[var(--navy)]',
+  receive: 'bg-[var(--support)] text-[var(--navy)]',
+  brand: 'bg-[var(--navy)] text-[var(--canvas)]',
+} as const;
+
 const HOW_IT_WORKS_STEPS = [
   {
     step: '1. Adım',
     title: 'Materyalini paylaş',
+    tone: 'give',
     description: 'Kitap, ders notu, araç gereç veya dijital kaynağını ekle ve onaya gönder.',
     icon: <FilePlus2 size={20} aria-hidden="true" />,
   },
   {
     step: '2. Adım',
     title: 'İlanın yönetici tarafından incelenir',
+    tone: 'brand',
     description:
       'Paylaşmak anında yayın değil, onaya göndermektir; moderatör ekibi içeriği kontrol eder.',
     icon: <ShieldCheck size={20} aria-hidden="true" />,
@@ -65,6 +74,7 @@ const HOW_IT_WORKS_STEPS = [
   {
     step: '3. Adım',
     title: 'Onaylanınca öğrencilerle iletişime geç',
+    tone: 'receive',
     description:
       'Onaylanan ilanlar yayına girer; fiziksel materyallerde kampüste buluş, dijital kaynaklara doğrudan ulaş.',
     icon: <MessageSquare size={20} aria-hidden="true" />,
@@ -72,6 +82,7 @@ const HOW_IT_WORKS_STEPS = [
   {
     step: '4. Adım',
     title: 'Dayanışmaya katkıda bulun',
+    tone: 'brand',
     description:
       'İhtiyacın bittiğinde materyalini yeni bir öğrenciye aktararak akademik dayanışmayı büyüt.',
     icon: <HeartHandshake size={20} aria-hidden="true" />,
@@ -105,10 +116,10 @@ export function PublicLanding({ listings = [], viewerKind = 'guest' }: PublicLan
                 >
                   <Link
                     href={`/kesfet?kategori=${category.slug}`}
-                    className="group flex h-full min-h-[44px] flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--canvas)] p-4 transition-colors hover:border-[#9bb1cc] hover:bg-[var(--navy-soft)]"
+                    className="group flex h-full min-h-[44px] flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--canvas)] p-4 transition-colors hover:border-[var(--navy)] hover:bg-[var(--navy-soft)]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--navy)] transition-colors group-hover:bg-[var(--canvas)]">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--navy)] text-[var(--support)]">
                         {meta.icon}
                       </span>
                       <ArrowRight
@@ -166,7 +177,9 @@ export function PublicLanding({ listings = [], viewerKind = 'guest' }: PublicLan
               className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--navy)]">
+                <span
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] ${STEP_ICON_TONES[item.tone]}`}
+                >
                   {item.icon}
                 </span>
                 <span className="rounded-full bg-[var(--navy-soft)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--navy)]">
