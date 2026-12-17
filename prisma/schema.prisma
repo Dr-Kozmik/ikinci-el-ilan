@@ -299,13 +299,14 @@ model UniversityDomain {
 }
 
 model Department {
-  id           String     @id @default(cuid())
-  universityId String
-  code         String
-  name         String
-  university   University @relation(fields: [universityId], references: [id], onDelete: Restrict)
-  profiles     Profile[]
-  courses      Course[]
+  id            String     @id @default(cuid())
+  universityId  String
+  code          String
+  name          String
+  isEngineering Boolean    @default(false)
+  university    University @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  profiles      Profile[]
+  courses       Course[]
 
   @@unique([universityId, code])
   @@unique([id, universityId])
@@ -657,9 +658,10 @@ model ModerationSubmission {
   topic        ForumTopic?        @relation(fields: [topicId], references: [id], onDelete: Cascade)
   author       User               @relation("SubmissionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   decidedBy    User?              @relation("SubmissionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
-  images       ListingImage[]     @relation("SubmissionImages")
-  files        ListingFile[]      @relation("SubmissionFiles")
-  actions      ModerationAction[]
+  images           ListingImage[]     @relation("SubmissionImages")
+  files            ListingFile[]      @relation("SubmissionFiles")
+  forumAttachments ForumAttachment[]  @relation("SubmissionForumAttachments")
+  actions          ModerationAction[]
 
   @@index([universityId, target, decision, submittedAt])
   @@index([listingId, revision])
@@ -744,6 +746,7 @@ model ForumTopic {
   author           User                    @relation("ForumTopicAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   moderatedBy      User?                   @relation("ForumTopicModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
   posts            ForumPost[]
+  attachments      ForumAttachment[]
   follows          ForumTopicFollow[]
   reports          Report[]
   submissions      ModerationSubmission[]
@@ -763,12 +766,34 @@ model ForumPost {
   status    ForumPostStatus @default(VISIBLE)
   editedAt  DateTime?
   createdAt DateTime        @default(now())
-  topic     ForumTopic      @relation(fields: [topicId], references: [id], onDelete: Cascade)
-  author    User            @relation("ForumPostAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  reports   Report[]
+  topic       ForumTopic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  author      User              @relation("ForumPostAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  attachments ForumAttachment[]
+  reports     Report[]
 
   @@index([topicId, createdAt, id])
   @@index([authorId, createdAt])
+}
+
+model ForumAttachment {
+  id                  String                    @id @default(cuid())
+  topicId             String?
+  postId              String?
+  storageKey          String                    @unique
+  originalName        String
+  mimeType            String
+  sizeBytes           Int
+  kind                ListingFileKind
+  revisionState       ListingImageRevisionState @default(LIVE)
+  pendingSubmissionId String?
+  createdAt           DateTime                  @default(now())
+  topic               ForumTopic?               @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  post                ForumPost?                @relation(fields: [postId], references: [id], onDelete: Cascade)
+  pendingSubmission   ModerationSubmission?     @relation("SubmissionForumAttachments", fields: [pendingSubmissionId], references: [id], onDelete: SetNull)
+
+  @@index([topicId, createdAt, id])
+  @@index([postId, createdAt, id])
+  @@index([pendingSubmissionId])
 }
 
 model ForumTopicFollow {

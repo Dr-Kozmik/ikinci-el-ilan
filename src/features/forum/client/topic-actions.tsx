@@ -2,10 +2,39 @@
 
 import { Bell, BellOff, Pencil, Send, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { ClientError, request } from '@/features/client/api';
-import { FORUM_LIMITS, type ForumTopicDTO } from '../contracts';
+import { FORUM_LIMITS, type ForumAttachmentDTO, type ForumTopicDTO } from '../contracts';
+import { AttachmentGallery } from './attachment-gallery';
+import {
+  AttachmentPicker,
+  uploadForumAttachmentWithProgress,
+  type UploadProgressState,
+} from './attachment-picker';
 import { ReportButton } from './report-form';
+
+function buildEditableAttachments(topic: ForumTopicDTO): ForumAttachmentDTO[] {
+  const deletedIds = new Set(topic.pendingEdit?.deletedAttachmentIds ?? []);
+  const byId = new Map<string, ForumAttachmentDTO>();
+
+  for (const att of topic.attachments ?? []) {
+    byId.set(att.id, {
+      ...att,
+      revisionState: deletedIds.has(att.id) ? 'PROPOSED_DELETE' : att.revisionState,
+    });
+  }
+
+  for (const proposed of topic.pendingEdit?.proposedAttachments ?? []) {
+    if (!byId.has(proposed.id)) {
+      byId.set(proposed.id, {
+        ...proposed,
+        revisionState: proposed.revisionState ?? 'PROPOSED',
+      });
+    }
+  }
+
+  return Array.from(byId.values());
+}
 
 export function TopicActions({ topic }: { topic: ForumTopicDTO }) {
   const router = useRouter();
@@ -16,10 +45,14 @@ export function TopicActions({ topic }: { topic: ForumTopicDTO }) {
   const initialTitle = isApproved && topic.pendingEdit ? topic.pendingEdit.title : (topic.title ?? '');
   const initialBody = isApproved && topic.pendingEdit ? topic.pendingEdit.body : (topic.body ?? '');
 
+  const syncedAttachments = useMemo(() => buildEditableAttachments(topic), [topic]);
+
   const [following, setFollowing] = useState(topic.following);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
+  const [attachments, setAttachments] = useState<ForumAttachmentDTO[]>(syncedAttachments);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +60,15 @@ export function TopicActions({ topic }: { topic: ForumTopicDTO }) {
   const writable = topic.status === 'OPEN' || topic.status === 'LOCKED';
   const canFollow = writable && isApproved;
   const canResubmit = isRejected && topic.status === 'OPEN' && topic.permissions.edit;
+
+  const [syncedFrom, setSyncedFrom] = useState(syncedAttachments);
+  if (syncedFrom !== syncedAttachments) {
+    // Server data refreshed (router.refresh): adopt it without an effect round-trip.
+    setSyncedFrom(syncedAttachments);
+    setAttachments(syncedAttachments);
+  }
+
+  const activeAttachmentCount = attachments.filter((att) => att.revisionState !== 'PROPOSED_DELETE').length;
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -100,12 +142,84 @@ export function TopicActions({ topic }: { topic: ForumTopicDTO }) {
       router.refresh();
     });
 
+  const uploadAttachments = (files: File[]) => {
+    void run(async () => {
+      let uploadedAny = false;
+      try {
+        for (let i = 0; i < files.length; i += 1) {
+          const file = files[i];
+          setUploadProgress({
+            currentIndex: i + 1,
+            total: files.length,
+            fileName: file.name,
+            percent: 0,
+          });
+          const created = await uploadForumAttachmentWithProgress(
+            `/api/forum/topics/${topic.id}/attachments`,
+            file,
+            (percent) => {
+              setUploadProgress({
+                currentIndex: i + 1,
+                total: files.length,
+                fileName: file.name,
+                percent,
+              });
+            },
+          );
+          uploadedAny = true;
+          setAttachments((current) =>
+            current.some((item) => item.id === created.id) ? current : [...current, created],
+          );
+        }
+      } finally {
+        setUploadProgress(null);
+        if (uploadedAny) {
+          router.refresh();
+        }
+      }
+
+      if (uploadedAny) {
+        setNotice(
+          isApproved
+            ? 'Ek değişikliğin yönetici onayına gönderildi; mevcut hali yayında kalır.'
+            : files.length > 1
+              ? `${files.length} ek dosya yüklendi.`
+              : 'Ek dosya yüklendi.',
+        );
+      }
+    });
+  };
+
+  const removeAttachment = (attachmentId: string) => {
+    void run(async () => {
+      await request(`/api/forum/topics/${topic.id}/attachments/${attachmentId}`, {
+        method: 'DELETE',
+      });
+      setAttachments((current) => {
+        const target = current.find((item) => item.id === attachmentId);
+        if (isApproved && target && target.revisionState !== 'PROPOSED') {
+          return current.map((item) =>
+            item.id === attachmentId ? { ...item, revisionState: 'PROPOSED_DELETE' } : item,
+          );
+        }
+        return current.filter((item) => item.id !== attachmentId);
+      });
+      setNotice(
+        isApproved
+          ? 'Ek değişikliğin yönetici onayına gönderildi; mevcut hali yayında kalır.'
+          : 'Ek dosya kaldırıldı.',
+      );
+      router.refresh();
+    });
+  };
+
   function toggleEdit() {
     setEditing((prev) => {
       const next = !prev;
       if (next) {
         setTitle(isApproved && topic.pendingEdit ? topic.pendingEdit.title : (topic.title ?? ''));
         setBody(isApproved && topic.pendingEdit ? topic.pendingEdit.body : (topic.body ?? ''));
+        setAttachments(syncedAttachments);
         setError(null);
       }
       return next;
@@ -190,6 +304,30 @@ export function TopicActions({ topic }: { topic: ForumTopicDTO }) {
             {isApproved && (
               <div className="campus-field__hint">Konu oluşturulduktan sonra {FORUM_LIMITS.editWindowMinutes} dakika içinde düzenlenebilir.</div>
             )}
+          </div>
+          <div className="forum-edit-attachments">
+            {attachments.length > 0 && (
+              <AttachmentGallery
+                attachments={attachments}
+                isGuest={false}
+                returnPath={`/forum/konu/${topic.id}`}
+                onRemove={removeAttachment}
+                busy={busy}
+                label="Mevcut konu ekleri"
+                compact
+              />
+            )}
+            <AttachmentPicker
+              id={`edit-topic-attachments-${topic.id}`}
+              files={[]}
+              onChange={() => {}}
+              existingCount={activeAttachmentCount}
+              onDirectSelect={uploadAttachments}
+              disabled={busy}
+              uploadProgress={uploadProgress}
+              label="Ek dosyalar"
+              compact
+            />
           </div>
           <div className="forum-form__actions">
             {isRejected ? (

@@ -337,6 +337,10 @@ export async function getModerationSubmission(
           rejectionReason: true,
           removalReason: true,
           category: { select: { id: true, name: true } },
+          attachments: {
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, originalName: true, mimeType: true, sizeBytes: true, kind: true, revisionState: true },
+          },
         },
       },
     },
@@ -518,8 +522,32 @@ export async function getModerationSubmission(
         rejectionReason: live.rejectionReason,
         removalReason: live.removalReason,
       };
+      files = live.attachments.map((att) => ({
+        id: att.id,
+        originalName: att.originalName,
+        mimeType: att.mimeType,
+        sizeBytes: att.sizeBytes,
+        fileKind: att.kind,
+        downloadUrl: `/api/forum/attachments/${att.id}?download=1`,
+        revisionState: att.revisionState,
+      }));
 
       if (row.kind === 'EDIT' && snap) {
+        const attachmentChanges = live.attachments.filter((att) => att.revisionState !== 'LIVE');
+        if (attachmentChanges.length > 0) {
+          diff.push({
+            field: 'attachments',
+            label: 'Ekler',
+            before: live.attachments
+              .filter((att) => att.revisionState !== 'PROPOSED')
+              .map((att) => att.originalName)
+              .join(', ') || '—',
+            after: live.attachments
+              .filter((att) => att.revisionState !== 'PROPOSED_DELETE')
+              .map((att) => att.originalName)
+              .join(', ') || '—',
+          });
+        }
         if (live.title !== snap.title) {
           diff.push({ field: 'title', label: 'Başlık', before: live.title, after: snap.title });
         }
@@ -626,10 +654,6 @@ export async function approveSubmission(
     });
     if (!submission || submission.universityId !== actor.universityId) {
       throw new AppError('NOT_FOUND', 'Gönderim bulunamadı.', 404);
-    }
-
-    if (submission.authorId === actor.userId) {
-      throw new AppError('SELF_MODERATION', 'Kendi içeriğini onaylayamazsın.', 403);
     }
 
     if (submission.decision !== 'PENDING' || submission.revision !== expectedRevision) {
@@ -807,6 +831,19 @@ export async function approveSubmission(
             moderatedById: actor.userId,
           },
         });
+        // Apply proposed attachment changes: removals disappear, additions go live.
+        const removedAttachments = await tx.forumAttachment.findMany({
+          where: { topicId: topic.id, revisionState: 'PROPOSED_DELETE' },
+          select: { id: true, storageKey: true },
+        });
+        if (removedAttachments.length > 0) {
+          await tx.forumAttachment.deleteMany({ where: { id: { in: removedAttachments.map((att) => att.id) } } });
+          for (const att of removedAttachments) deletedFileStorageKeys.push(att.storageKey);
+        }
+        await tx.forumAttachment.updateMany({
+          where: { topicId: topic.id, revisionState: 'PROPOSED' },
+          data: { revisionState: 'LIVE', pendingSubmissionId: null },
+        });
         publishedAt = topic.publishedAt ? topic.publishedAt.toISOString() : null;
         notifTitle = 'Konu düzenlemen onaylandı';
         notifBody = 'Düzenlemen onaylandı, konun güncellendi.';
@@ -911,10 +948,6 @@ export async function rejectSubmission(
       throw new AppError('NOT_FOUND', 'Gönderim bulunamadı.', 404);
     }
 
-    if (submission.authorId === actor.userId) {
-      throw new AppError('SELF_MODERATION', 'Kendi içeriğini reddedemezsin.', 403);
-    }
-
     if (submission.decision !== 'PENDING' || submission.revision !== expectedRevision) {
       throw new AppError('STALE_SUBMISSION', 'Bu gönderim artık güncel değil veya zaten işlendi.', 409);
     }
@@ -1017,7 +1050,19 @@ export async function rejectSubmission(
         notifBody = `Konun reddedildi: ${reason}`;
         notifHref = `/forum/konu/${topic.id}`;
       } else {
-        // EDIT rejection: leave the live ForumTopic untouched.
+        // EDIT rejection: leave the live ForumTopic untouched; discard proposed attachments, keep live ones.
+        const proposedAttachments = await tx.forumAttachment.findMany({
+          where: { topicId: topic.id, revisionState: 'PROPOSED' },
+          select: { id: true, storageKey: true },
+        });
+        if (proposedAttachments.length > 0) {
+          await tx.forumAttachment.deleteMany({ where: { id: { in: proposedAttachments.map((att) => att.id) } } });
+          for (const att of proposedAttachments) deletedFileStorageKeys.push(att.storageKey);
+        }
+        await tx.forumAttachment.updateMany({
+          where: { topicId: topic.id, revisionState: 'PROPOSED_DELETE' },
+          data: { revisionState: 'LIVE', pendingSubmissionId: null },
+        });
         notifTitle = 'Konu düzenlemen reddedildi';
         notifBody = `Düzenlemen reddedildi: ${reason}`;
         notifHref = `/forum/konu/${topic.id}`;

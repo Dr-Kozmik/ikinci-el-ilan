@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { MobileKeyboardGuard } from "./mobile-keyboard-guard";
 import { OfflineBanner } from "./offline-banner";
 import { SearchBox, SearchForm } from "./search-box";
 import { HeaderNavigation, MobileNavigation, PrimaryNavigation } from "./shell-navigation";
@@ -12,6 +13,7 @@ export type ShellProps = { children: ReactNode };
 export function Shell({ children }: ShellProps) {
   return (
     <div className="campus-shell">
+      <MobileKeyboardGuard />
       <a href="#ana-icerik" className="campus-skip-link">Ana içeriğe geç</a>
       <header className="campus-header">
         <PageContainer className="campus-header__body">

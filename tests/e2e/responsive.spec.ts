@@ -216,6 +216,9 @@ test.describe('Responsive visual capture and layout invariants', () => {
 
       await assertNoHorizontalOverflow(sellerPage, `/mesajlar/${conv.id} (keyboard)`, 390);
       await expect(composer).toBeVisible();
+      // Keyboard open: the bottom tab bar must not float above the keyboard / composer.
+      await expect(sellerPage.locator('html')).toHaveAttribute('data-keyboard-open', 'true');
+      await expect(sellerPage.locator('.campus-bottom-nav')).toBeHidden();
 
       const box = await composer.boundingBox();
       expect(box, 'Composer input must have a bounding box at 390x450').not.toBeNull();
@@ -243,6 +246,12 @@ test.describe('Responsive visual capture and layout invariants', () => {
         path: path.join(SCREENSHOT_ROOT, '390', 'mesajlar-detay-keyboard.png'),
         fullPage: false,
       });
+
+      // Keyboard closed again: the tab bar comes back.
+      await composer.blur();
+      await sellerPage.setViewportSize({ width: 390, height: 844 });
+      await expect(sellerPage.locator('html')).not.toHaveAttribute('data-keyboard-open', 'true');
+      await expect(sellerPage.locator('.campus-bottom-nav')).toBeVisible();
     } finally {
       await guestContext.close();
       await sellerContext.close();
@@ -327,5 +336,39 @@ test.describe('Mobile shell navigation (Forum tab, heart and bell in the header)
     } finally {
       await context.close();
     }
+  });
+});
+
+test.describe('Mobile keyboard hides the bottom tab bar', () => {
+  for (const route of ['/forum', '/kesfet', '/giris']) {
+    test(`390px ${route}: focusing a text field hides the tab bar, blurring restores it`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      await waitForPageSettled(page);
+      const nav = page.locator('.campus-bottom-nav');
+      // The first visible text field (the header search on /kesfet, form fields elsewhere); hidden drawer inputs are skipped.
+      const field = page
+        .locator('input[type="search"]:visible, input[type="text"]:visible, input[type="email"]:visible, input:not([type]):visible')
+        .first();
+      if ((await nav.count()) === 0 || (await field.count()) === 0) test.skip(true, `${route} has no tab bar or text field`);
+      await expect(nav).toBeVisible();
+      await field.click();
+      await expect(field).toBeFocused();
+      // Simulate the on-screen keyboard shrinking the visual viewport, then scroll as users do.
+      await page.setViewportSize({ width: 390, height: 460 });
+      await page.mouse.wheel(0, -400);
+      await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', 'true');
+      await expect(nav).toBeHidden();
+      await field.blur();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(nav).toBeVisible();
+    });
+  }
+
+  test('1280px: desktop never marks the keyboard as open', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/giris');
+    await page.locator('main input:visible').first().click();
+    await expect(page.locator('html')).not.toHaveAttribute('data-keyboard-open', 'true');
   });
 });

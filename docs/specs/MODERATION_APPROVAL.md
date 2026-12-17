@@ -7,7 +7,7 @@ Kaynak: proje sahibinin "Ek geliştirme komutu — Yönetici onay ve moderasyon 
 ## 0. Genel kurallar
 - Onay kuralı sunucudadır: servis katmanı, API, Prisma sorguları, ham SQL arama, görsel/dosya route'ları, sitemap, profil sorguları. Frontend yalnızca yansıtır.
 - Normal kullanıcı (`USER`) istek gövdesine `moderationStatus`, `status`, `publishedAt`, `approved` vb. ekleyerek hiçbir şeyi değiştiremez: Zod şemaları `.strict()` ya da bu alanları kabul etmez.
-- Karar yetkisi: `MODERATOR` ve `ADMIN` (mevcut `src/features/admin/access.ts` izinleri). Kendi içeriğini onaylayamaz (moderatör kendi ilanını onaylarsa 403 `SELF_MODERATION`).
+- Karar yetkisi: `MODERATOR` ve `ADMIN` (mevcut `src/features/admin/access.ts` izinleri). Proje sahibi kararı (2026-12-17): MODERATOR/ADMIN kendi içeriğini de onaylayabilir/reddedebilir; audit kaydında işlem sahibi olarak görünür.
 - Türkçe UI, İngilizce identifier. Mevcut çalışan özellikler korunur. Yıkıcı migration yok.
 
 ## 1. Veri modeli (additive migration `20261217000200_mandatory_moderation`)
@@ -82,7 +82,7 @@ Integration (`tests/integration/moderation-approval.test.ts`, gerçek Postgres `
 2. Admin onay → publishedAt sunucu zamanı, listede, A'ya bildirim. Çift onay / eski revision → 409, tek audit kaydı.
 3. Ret gerekçesiz → 400; gerekçeli → A gerekçeyi görür, düzenler, yeniden gönderir → yeni revision kuyrukta.
 4. A, APPROVED ilanın başlığını ve bir görselini değiştirir → B ve misafir hâlâ ESKİ başlığı/görseli görür (önerilen görsel URL'si 404), ilan listede kalır; admin EDIT onaylar → yeni başlık/görsel görünür, publishedAt değişmez; ret → eski hali kalır, önerilen görsel silinir. Forum konusu için aynı test.
-5. USER: admin moderation route'ları 403; body'de `moderationStatus:'APPROVED'`/`publishedAt` ile create/update → yok sayılır veya 400, durum değişmez. Moderatör kendi içeriğini onaylayamaz.
+5. USER: admin moderation route'ları 403; body'de `moderationStatus:'APPROVED'`/`publishedAt` ile create/update → yok sayılır veya 400, durum değişmez. Moderatör kendi içeriğini onaylayabilir (2026-12-17).
 6. Admin kaldırır → arama, detay, görsel 404; mevcut konuşma taraflarca okunur.
 7. Forum: konu PENDING → forum listesi/kategori/arama/profilde yok, yanıt yazılamaz; onay → görünür; ret → gerekçe; önemli düzenleme → yeniden PENDING; yanıtlar ön onaysız yayınlanır ve şikâyet edilebilir.
 8. Paralel iki approve → biri 200 biri 409.

@@ -2,6 +2,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { parseForumTopicSnapshot } from '@/features/moderation/snapshots';
 import {
   topicExcerpt,
+  type ForumAttachmentDTO,
   type ForumAuthorDTO,
   type ForumCategoryDTO,
   type ForumPostDTO,
@@ -14,6 +15,16 @@ import { contentVisibility, postPermissions, topicPermissions, type ForumViewer 
 const authorSelect = {
   select: { id: true, profile: { select: { displayName: true } } },
 } satisfies { select: Prisma.UserSelect };
+
+const attachmentSelect = {
+  id: true,
+  originalName: true,
+  mimeType: true,
+  sizeBytes: true,
+  kind: true,
+  revisionState: true,
+  createdAt: true,
+} satisfies Prisma.ForumAttachmentSelect;
 
 export const topicSelect = {
   id: true,
@@ -33,6 +44,7 @@ export const topicSelect = {
   createdAt: true,
   category: { select: { id: true, slug: true, name: true } },
   author: authorSelect,
+  attachments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: attachmentSelect },
   submissions: {
     where: { decision: 'PENDING', kind: 'EDIT' },
     orderBy: { revision: 'desc' },
@@ -56,6 +68,7 @@ export const postSelect = {
   editedAt: true,
   createdAt: true,
   author: authorSelect,
+  attachments: { where: { revisionState: 'LIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: attachmentSelect },
 } satisfies Prisma.ForumPostSelect;
 export type ForumPostRow = Prisma.ForumPostGetPayload<{ select: typeof postSelect }>;
 
@@ -86,6 +99,21 @@ export function toCategoryDTO(row: ForumCategoryRow, topicCount?: number): Forum
   };
 }
 
+type AttachmentRow = ForumTopicRow['attachments'][number];
+
+export function toForumAttachmentDTO(row: AttachmentRow, showState: boolean): ForumAttachmentDTO {
+  return {
+    id: row.id,
+    originalName: row.originalName,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    kind: row.kind,
+    url: `/api/forum/attachments/${row.id}`,
+    ...(showState ? { revisionState: row.revisionState } : {}),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 function canSeeModerationMetadata(row: Pick<ForumTopicRow, 'authorId'>, viewer: ForumViewer): boolean {
   return viewer.moderator || (!viewer.guest && viewer.userId !== null && row.authorId === viewer.userId);
 }
@@ -102,6 +130,10 @@ function extractPendingEdit(row: ForumTopicRow, viewer: ForumViewer): ForumTopic
     submittedAt: pending.submittedAt.toISOString(),
     title: snapshot.title,
     body: snapshot.body,
+    proposedAttachments: row.attachments
+      .filter((att) => att.revisionState === 'PROPOSED')
+      .map((att) => toForumAttachmentDTO(att, true)),
+    deletedAttachmentIds: row.attachments.filter((att) => att.revisionState === 'PROPOSED_DELETE').map((att) => att.id),
   };
 }
 
@@ -137,6 +169,12 @@ export function toTopicDTO(row: ForumTopicRow, viewer: ForumViewer, following: b
   return {
     ...summary,
     body: canSee ? row.body : null,
+    // Live attachments (PROPOSED_DELETE stays live until the edit is approved); proposals live in pendingEdit.
+    attachments: canSee
+      ? row.attachments
+          .filter((att) => att.revisionState !== 'PROPOSED')
+          .map((att) => toForumAttachmentDTO(att, canSeeModerationMetadata(row, viewer)))
+      : [],
     edited: row.editedAt !== null,
     editedAt: row.editedAt ? row.editedAt.toISOString() : null,
     following,
@@ -155,6 +193,7 @@ export function toPostDTO(
     id: row.id,
     topicId: row.topicId,
     body: canSee ? row.body : null,
+    attachments: canSee ? row.attachments.map((att) => toForumAttachmentDTO(att, false)) : [],
     state,
     author: canSee ? toAuthorDTO(row.author, viewer) : null,
     createdAt: row.createdAt.toISOString(),

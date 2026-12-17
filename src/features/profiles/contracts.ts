@@ -28,10 +28,10 @@ export function studentStatusLabel(
 }
 
 const bioField = z
-  .string()
+  .string({ error: 'Biyografi metin olmalı.' })
   .trim()
   .max(280, 'Biyografi en fazla 280 karakter olabilir.')
-  .refine((v) => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v), 'Geçersiz karakter içeriyor.')
+  .refine((v) => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v), 'Biyografi geçersiz karakter içeriyor.')
   .transform((v) => (v.length === 0 ? null : v))
   .nullable()
   .optional();
@@ -46,11 +46,31 @@ function normalizeStudentFields<T extends { studentStatus?: StudentStatusValue |
 }
 
 const profileBase = z.strictObject({
-  displayName: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{M}\p{N} .’'*-]+$/u).transform(maskDisplayName),
-  departmentId: z.string().min(1).max(128).nullable().optional(),
-  avatar: z.enum(AVATARS).optional(),
-  studentStatus: z.enum(STUDENT_STATUSES).nullable().optional(),
-  classYear: z.number().int().min(1).max(6).nullable().optional(),
+  displayName: z
+    .string({ error: 'Ad soyad en az 2 karakter olmalı.' })
+    .trim()
+    .min(2, 'Ad soyad en az 2 karakter olmalı.')
+    .max(60, 'Ad soyad en fazla 60 karakter olabilir.')
+    .regex(/^[\p{L}\p{M}\p{N} .’'*-]+$/u, 'Ad soyad yalnızca harf, rakam ve temel noktalama içerebilir.')
+    .transform(maskDisplayName),
+  departmentId: z
+    .string({ error: 'Geçerli bir bölüm seç.' })
+    .min(1, 'Geçerli bir bölüm seç.')
+    .max(128, 'Geçerli bir bölüm seç.')
+    .nullable()
+    .optional(),
+  avatar: z.enum(AVATARS, { error: 'Geçerli bir avatar seç.' }).optional(),
+  studentStatus: z
+    .enum(STUDENT_STATUSES, { error: 'Geçerli bir öğrenci veya mezun durumu seç.' })
+    .nullable()
+    .optional(),
+  classYear: z
+    .number({ error: 'Sınıf 1 ile 6 arasında olmalı.' })
+    .int('Sınıf 1 ile 6 arasında olmalı.')
+    .min(1, 'Sınıf 1 ile 6 arasında olmalı.')
+    .max(6, 'Sınıf 1 ile 6 arasında olmalı.')
+    .nullable()
+    .optional(),
   bio: bioField,
 });
 
@@ -58,5 +78,5 @@ const profileBase = z.strictObject({
 export const profileInput = profileBase.transform(normalizeStudentFields);
 export const profilePatch = profileBase
   .partial()
-  .refine((data) => Object.keys(data).length > 0)
+  .refine((data) => Object.keys(data).length > 0, 'Güncellenecek en az bir alan gönder.')
   .transform(normalizeStudentFields);

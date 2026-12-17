@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { EyeOff, Trash2 } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { AsyncState, StatusBadge } from '@/components/ui';
+import { AttachmentGallery } from '@/features/forum/client/attachment-gallery';
 import { TopicActions } from '@/features/forum/client/topic-actions';
 import { TopicThread } from '@/features/forum/client/topic-thread';
 import { getForumPageViewer, loadTopic } from '@/features/forum/page-data';
@@ -150,7 +151,17 @@ export default async function ForumTopicPage({ params }: Props) {
           </p>
         </header>
         {readable ? (
-          <p className="forum-text">{topic.body}</p>
+          <>
+            <p className="forum-text">{topic.body}</p>
+            {(topic.attachments?.length ?? 0) > 0 && (
+              <AttachmentGallery
+                attachments={topic.attachments ?? []}
+                isGuest={guest}
+                returnPath={`/forum/konu/${topic.id}`}
+                label="Konu ekleri"
+              />
+            )}
+          </>
         ) : (
           <p className="forum-placeholder">
             {topic.state === 'DELETED' ? <Trash2 size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}

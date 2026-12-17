@@ -14,9 +14,17 @@ function imageFormat(bytes: Buffer) {
   if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return 'webp';
 }
 
-export async function prepareListingImage(file: Blob) {
+export async function prepareListingImage(
+  file: Blob,
+  options: { maxBytes?: number; tooLargeMessage?: string } = {},
+) {
   assert(file instanceof Blob && file.size > 0, 'IMAGE_REQUIRED', 'Bir fotoğraf seç.');
-  assert(file.size <= maxListingImageBytes, 'IMAGE_TOO_LARGE', listingImageTooLargeMessage, 413);
+  assert(
+    file.size <= (options.maxBytes ?? maxListingImageBytes),
+    'IMAGE_TOO_LARGE',
+    options.tooLargeMessage ?? listingImageTooLargeMessage,
+    413,
+  );
   const input = Buffer.from(await file.arrayBuffer());
   const format = imageFormat(input);
   assert(format, 'IMAGE_TYPE_UNSUPPORTED', 'JPEG, PNG veya WebP fotoğraf seç.', 415);

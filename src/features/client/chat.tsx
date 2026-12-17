@@ -700,12 +700,7 @@ export function Chat({ id }: { id: string }) {
   return (
     <PageContainer>
       <div
-        className="my-2 md:my-5 flex overflow-hidden rounded-xl border border-[var(--border)] bg-white"
-        style={{
-          height: 'calc(var(--visual-viewport-height, 100dvh) - 168px)',
-          minHeight: 260,
-          maxHeight: 860,
-        }}
+        className="campus-chat my-2 md:my-4 flex overflow-hidden rounded-xl border border-[var(--border)] bg-white"
       >
         <aside
           aria-label="Sohbet listesi"
@@ -876,7 +871,7 @@ export function Chat({ id }: { id: string }) {
                           : ''
                       }`}
                     >
-                      <p className="whitespace-pre-wrap break-words">{msg.body}</p>
+                      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.body}</p>
                       <div className="mt-1 flex flex-wrap items-center justify-end gap-2 text-[11px] text-[var(--muted)]">
                         {msg.deliveryStatus === 'pending' && (
                           <span className="inline-flex items-center gap-1">
@@ -1046,10 +1041,7 @@ export function Chat({ id }: { id: string }) {
             <div ref={endRef} />
           </div>
 
-          <footer
-            className="sticky bottom-0 shrink-0 border-t border-[var(--border)] bg-white px-3 pt-3 space-y-2"
-            style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
-          >
+          <footer className="campus-chat__composer shrink-0 bg-white px-3 pt-2.5 space-y-2">
             {notice && (
               <p
                 role="alert"
@@ -1078,10 +1070,19 @@ export function Chat({ id }: { id: string }) {
                 }
                 disabled={!canSendMessage}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  const el = e.currentTarget;
+                  el.style.height = 'auto';
+                  el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+                }}
+                onFocus={() => {
+                  window.setTimeout(() => endRef.current?.scrollIntoView({ block: 'end' }), 250);
+                }}
                 maxLength={2000}
                 rows={1}
-                className="campus-input min-w-0 flex-1 resize-none max-h-28"
+                enterKeyHint="send"
+                className="campus-input campus-chat__input min-w-0 flex-1 resize-none max-h-28"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -1094,12 +1095,16 @@ export function Chat({ id }: { id: string }) {
                 size="icon"
                 aria-label="Mesajı gönder"
                 disabled={!canSendMessage || !text.trim()}
+                // Keep focus (and the on-screen keyboard) in the composer: a blur would close the keyboard,
+                // reflow the thread mid-tap and swallow the click on phones.
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
               >
                 <Send size={19} aria-hidden="true" />
               </Button>
             </form>
 
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="campus-chat__actions flex flex-wrap items-center gap-1" data-report-open={reportOpen ? 'true' : 'false'}>
               {canNegotiate && !isSeller && !hasOpenRequest && (
                 <Button
                   variant="ghost"

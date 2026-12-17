@@ -24,7 +24,6 @@ type Props = {
   target: ModerationTargetValue;
   kind: SubmissionKindValue;
   decision: SubmissionDecisionValue;
-  isSelfSubmission: boolean;
   decidedBy: AdminPersonDTO | null;
   decidedAtLabel: string | null;
   reason: string | null;
@@ -39,7 +38,6 @@ export function SubmissionReview({
   target,
   kind,
   decision,
-  isSelfSubmission,
   decidedBy,
   decidedAtLabel,
   reason: decidedReason,
@@ -210,16 +208,6 @@ export function SubmissionReview({
     );
   }
 
-  if (isSelfSubmission) {
-    return (
-      <section className="adm-panel" aria-label="Karar yetkisi">
-        <h2 className="adm-panel__title">Karar işlemi</h2>
-        <div className="adm-alert adm-alert--warning" role="status">
-          <p>Kendi içeriğini onaylayamaz veya reddedemezsin. Başka bir moderatör veya yönetici incelemelidir.</p>
-        </div>
-      </section>
-    );
-  }
 
   return (
     <section className="adm-panel" aria-label="Onay ve ret kararı">

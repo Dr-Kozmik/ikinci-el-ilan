@@ -30,6 +30,33 @@ export const FORUM_LIMITS = {
   moderationReasonMax: 1000,
 } as const;
 
+export const FORUM_ATTACHMENT_LIMITS = {
+  maxPerItem: 5,
+  maxBytes: 10 * 1024 * 1024,
+  requestOverheadBytes: 256 * 1024,
+  tooLargeMessage: 'Ek dosya en fazla 10 MB olabilir.',
+  tooManyMessage: 'Bir iletiye en fazla 5 ek yüklenebilir.',
+  accept:
+    '.pdf,.docx,.pptx,.xlsx,.txt,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+} as const;
+
+export const FORUM_ATTACHMENT_KINDS = ['PDF', 'DOCX', 'PPTX', 'XLSX', 'TXT', 'IMAGE'] as const;
+export type ForumAttachmentKind = (typeof FORUM_ATTACHMENT_KINDS)[number];
+export const FORUM_ATTACHMENT_REVISION_STATES = ['LIVE', 'PROPOSED', 'PROPOSED_DELETE'] as const;
+export type ForumAttachmentRevisionState = (typeof FORUM_ATTACHMENT_REVISION_STATES)[number];
+
+export type ForumAttachmentDTO = {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: ForumAttachmentKind;
+  url: string;
+  /** Only present for the author and campus staff. */
+  revisionState?: ForumAttachmentRevisionState;
+  createdAt: string;
+};
+
 export const FORUM_TOPIC_STATUSES = ['OPEN', 'LOCKED', 'HIDDEN', 'DELETED'] as const;
 export type ForumTopicStatusValue = (typeof FORUM_TOPIC_STATUSES)[number];
 export const FORUM_MODERATION_STATUSES = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'REMOVED'] as const;
@@ -144,23 +171,35 @@ export const forumCategoryDescriptionSchema = z
       .refine((value) => !LINK_LIKE.test(value), 'Açıklamada bağlantı veya @ kullanılamaz.'),
   );
 
-const plain = (min: number, max: number, minMessage: string) =>
+const plain = (min: number, max: number, minMessage: string, maxMessage?: string) =>
   z
-    .string()
+    .string({ error: minMessage })
     .transform((value) => value.replace(/\r\n?/g, '\n').trim())
-    .pipe(z.string().min(min, minMessage).max(max, `En fazla ${max} karakter yazabilirsin.`));
+    .pipe(z.string().min(min, minMessage).max(max, maxMessage ?? `En fazla ${max} karakter yazabilirsin.`));
 
-export const forumTitleSchema = plain(FORUM_LIMITS.titleMin, FORUM_LIMITS.titleMax, 'Başlık en az 5 karakter olmalı.');
+export const forumTitleSchema = plain(
+  FORUM_LIMITS.titleMin,
+  FORUM_LIMITS.titleMax,
+  'Başlık en az 5 karakter olmalı.',
+  `Başlık en fazla ${FORUM_LIMITS.titleMax} karakter olabilir.`,
+);
 export const forumTopicBodySchema = plain(
   FORUM_LIMITS.topicBodyMin,
   FORUM_LIMITS.topicBodyMax,
   'Konu metni en az 10 karakter olmalı.',
+  `Konu metni en fazla ${FORUM_LIMITS.topicBodyMax} karakter olabilir.`,
 );
-export const forumPostBodySchema = plain(FORUM_LIMITS.postBodyMin, FORUM_LIMITS.postBodyMax, 'Yanıt boş olamaz.');
+export const forumPostBodySchema = plain(
+  FORUM_LIMITS.postBodyMin,
+  FORUM_LIMITS.postBodyMax,
+  'Yanıt boş olamaz.',
+  `Yanıt en fazla ${FORUM_LIMITS.postBodyMax} karakter olabilir.`,
+);
 export const forumModerationReasonSchema = plain(
   FORUM_LIMITS.moderationReasonMin,
   FORUM_LIMITS.moderationReasonMax,
   'Gerekçe en az 10 karakter olmalı.',
+  `Gerekçe en fazla ${FORUM_LIMITS.moderationReasonMax} karakter olabilir.`,
 );
 
 // ---- Inputs -------------------------------------------------------------------------------------
@@ -281,6 +320,8 @@ export type ForumTopicPendingEditDTO = {
   submittedAt: string;
   title: string;
   body: string;
+  proposedAttachments?: ForumAttachmentDTO[];
+  deletedAttachmentIds?: string[];
 };
 
 export type ForumTopicSummaryDTO = {
@@ -311,6 +352,7 @@ export type ForumTopicDTO = Omit<ForumTopicSummaryDTO, 'excerpt'> & {
   edited: boolean;
   editedAt: string | null;
   following: boolean;
+  attachments?: ForumAttachmentDTO[];
   permissions: ForumTopicPermissionsDTO;
 };
 
@@ -325,6 +367,7 @@ export type ForumPostDTO = {
   createdAt: string;
   edited: boolean;
   editedAt: string | null;
+  attachments?: ForumAttachmentDTO[];
   permissions: ForumPostPermissionsDTO;
 };
 

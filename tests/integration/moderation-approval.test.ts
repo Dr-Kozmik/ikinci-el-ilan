@@ -813,7 +813,7 @@ describe('mandatory moderation approval workflow (Spec §7)', () => {
     expect(topicAfterRejectB.body).toBe(newTopicBody);
   });
 
-  it('Scenario 5: enforces role guards (401/403), blocks body injection, and blocks self-moderation (403 SELF_MODERATION)', async () => {
+  it('Scenario 5: enforces role guards (401/403), blocks body injection, and lets staff moderate their own content (owner decision 2026-12-17)', async () => {
     // Admin moderation API routes: anonymous -> 401, ordinary USER -> 403
     const endpoints: { route: RouteName; method: 'GET' | 'POST'; params?: Record<string, string>; body?: unknown }[] = [
       { route: 'admin/moderation/queue', method: 'GET' },
@@ -911,44 +911,42 @@ describe('mandatory moderation approval workflow (Spec §7)', () => {
     });
     expect(unchangedTopic).toEqual({ moderationStatus: 'PENDING', publishedAt: null });
 
-    // Self-moderation: moderator cannot approve or reject their own listing or topic -> 403 SELF_MODERATION
+    // Owner decision (2026-12-17): staff may approve or reject their own listings and topics; the audit row records them as actor.
     const modListing = await createListing(people.moderator.actor, {
       title: 'Moderatör Kendi İlanı',
-      description: 'Moderatör kendi ilanını onaylayamamalı.',
+      description: 'Moderatör kendi ilanını onaylayabilmeli.',
     });
     await publishListing(people.moderator.actor, modListing.id);
     const modListingSub = await db.moderationSubmission.findFirstOrThrow({
       where: { listingId: modListing.id, decision: 'PENDING' },
       select: { id: true, revision: true },
     });
-    await expect(
-      approveSubmission(people.moderator.actor, modListingSub.id, { expectedRevision: modListingSub.revision }),
-    ).rejects.toMatchObject({ status: 403, code: 'SELF_MODERATION' });
-    await expect(
-      rejectSubmission(people.moderator.actor, modListingSub.id, {
-        expectedRevision: modListingSub.revision,
-        reason: 'Kendi ilanımı reddetmeye çalışıyorum.',
-      }),
-    ).rejects.toMatchObject({ status: 403, code: 'SELF_MODERATION' });
+    await approveSubmission(people.moderator.actor, modListingSub.id, { expectedRevision: modListingSub.revision });
+    expect(
+      await db.listing.findUniqueOrThrow({ where: { id: modListing.id }, select: { moderationStatus: true, moderatedById: true } }),
+    ).toEqual({ moderationStatus: 'APPROVED', moderatedById: people.moderator.actor.userId });
 
     const modTopic = await createTopic(people.moderator.actor, {
       categoryId: forumCategoryId,
       title: 'Moderatör Kendi Forum Konusu',
-      body: 'Moderatör kendi forum konusunu onaylayamamalı.',
+      body: 'Moderatör kendi forum konusunu reddedebilmeli.',
     });
     const modTopicSub = await db.moderationSubmission.findFirstOrThrow({
       where: { topicId: modTopic.id, decision: 'PENDING' },
       select: { id: true, revision: true },
     });
+    await rejectSubmission(people.moderator.actor, modTopicSub.id, {
+      expectedRevision: modTopicSub.revision,
+      reason: 'Kendi konumu düzeltmek için reddediyorum.',
+    });
+    expect(
+      await db.forumTopic.findUniqueOrThrow({ where: { id: modTopic.id }, select: { moderationStatus: true } }),
+    ).toEqual({ moderationStatus: 'REJECTED' });
+
+    // A regular member still cannot reach the decision endpoints.
     await expect(
-      approveSubmission(people.moderator.actor, modTopicSub.id, { expectedRevision: modTopicSub.revision }),
-    ).rejects.toMatchObject({ status: 403, code: 'SELF_MODERATION' });
-    await expect(
-      rejectSubmission(people.moderator.actor, modTopicSub.id, {
-        expectedRevision: modTopicSub.revision,
-        reason: 'Kendi konumu reddetmeye çalışıyorum.',
-      }),
-    ).rejects.toMatchObject({ status: 403, code: 'SELF_MODERATION' });
+      approveSubmission(people.userA.actor, modListingSub.id, { expectedRevision: modListingSub.revision }),
+    ).rejects.toMatchObject({ status: 403 });
   });
 
   it('Scenario 6: removing a live listing hides it, masks favorites, keeps existing conversations readable, and blocks new messages/conversations/offers', async () => {
@@ -1221,7 +1219,8 @@ describe('mandatory moderation approval workflow (Spec §7)', () => {
       }),
     ]);
 
-    expect(expectedPendingListings).toBeGreaterThanOrEqual(2);
+    // Staff now decide on their own listings (2026-12-17), so only one seeded listing is still pending here.
+    expect(expectedPendingListings).toBeGreaterThanOrEqual(1);
     expect(expectedPendingTopics).toBeGreaterThanOrEqual(2);
     expect(expectedApproved30d).toBeGreaterThanOrEqual(6);
     expect(expectedRejected30d).toBeGreaterThanOrEqual(4);

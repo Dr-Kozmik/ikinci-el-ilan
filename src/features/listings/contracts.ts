@@ -16,40 +16,91 @@ export type {
   ListingMaterialTypeValue,
 };
 
-export const marketplaceIdSchema = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
-export const listingCategorySchema = z.enum(LISTING_CATEGORIES);
-export const listingMaterialTypeSchema = z.enum(LISTING_MATERIAL_TYPES);
-export const listingFileKindSchema = z.enum(LISTING_FILE_KINDS);
-export const listingConditionSchema = z.enum(['LIKE_NEW', 'GOOD', 'FAIR']);
-export const listingStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'RESERVED', 'SOLD', 'ARCHIVED', 'HIDDEN']);
-export const contentModerationStatusSchema = z.enum(['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'REMOVED']);
+export const LISTING_LIMITS = {
+  titleMin: 3,
+  titleMax: 120,
+  descriptionMin: 10,
+  descriptionMax: 3000,
+} as const;
+
+export const marketplaceIdSchema = z
+  .string({ error: 'Geçersiz kayıt kimliği.' })
+  .min(1, 'Geçersiz kayıt kimliği.')
+  .max(128, 'Geçersiz kayıt kimliği.')
+  .regex(/^[a-zA-Z0-9_-]+$/, 'Geçersiz kayıt kimliği.');
+
+const courseIdSchema = z
+  .string({ error: 'Geçerli bir ders seç.' })
+  .min(1, 'Geçerli bir ders seç.')
+  .max(128, 'Geçerli bir ders seç.')
+  .regex(/^[a-zA-Z0-9_-]+$/, 'Geçerli bir ders seç.');
+
+export const listingCategorySchema = z.enum(LISTING_CATEGORIES, {
+  error: 'Geçerli bir kategori seç.',
+});
+export const listingMaterialTypeSchema = z.enum(LISTING_MATERIAL_TYPES, {
+  error: 'Geçerli bir materyal tipi seç.',
+});
+export const listingFileKindSchema = z.enum(LISTING_FILE_KINDS, {
+  error: 'Geçerli bir dosya türü seç.',
+});
+export const listingConditionSchema = z.enum(['LIKE_NEW', 'GOOD', 'FAIR'], {
+  error: 'Geçerli bir kullanım durumu seç.',
+});
+export const listingStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'RESERVED', 'SOLD', 'ARCHIVED', 'HIDDEN'], {
+  error: 'Geçerli bir ilan durumu seç.',
+});
+export const contentModerationStatusSchema = z.enum(['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'REMOVED'], {
+  error: 'Geçerli bir onay durumu seç.',
+});
 export type ContentModerationStatusValue = z.infer<typeof contentModerationStatusSchema>;
-export const listingImageRevisionStateSchema = z.enum(['LIVE', 'PROPOSED', 'PROPOSED_DELETE']);
+export const listingImageRevisionStateSchema = z.enum(['LIVE', 'PROPOSED', 'PROPOSED_DELETE'], {
+  error: 'Geçerli bir görsel revizyon durumu seç.',
+});
 export type ListingImageRevisionStateValue = z.infer<typeof listingImageRevisionStateSchema>;
-export const ownListingTabSchema = z.enum([
-  'drafts',
-  'pending',
-  'rejected',
-  'live',
-  'in_delivery',
-  'done',
-  'removed',
-]);
+export const ownListingTabSchema = z.enum(
+  [
+    'drafts',
+    'pending',
+    'rejected',
+    'live',
+    'in_delivery',
+    'done',
+    'removed',
+  ],
+  { error: 'Geçerli bir sekme seç.' },
+);
 export type OwnListingTab = z.infer<typeof ownListingTabSchema>;
 
 /** Kampüs360 books carry no price (ADR-013): FREE = karşılıksız (giveaway), SWAP = takas (swap). */
-export const priceModeSchema = z.enum(['FREE', 'SWAP']);
+export const priceModeSchema = z.enum(['FREE', 'SWAP'], {
+  error: 'Geçerli bir paylaşım türü seç.',
+});
 /** Kept for search cursors only; every listing has priceKurus 0 since ADR-013. */
-export const priceKurusSchema = z.number().int().min(0).max(2_147_483_647);
+export const priceKurusSchema = z
+  .number({ error: 'Geçersiz tutar değeri.' })
+  .int('Geçersiz tutar değeri.')
+  .min(0, 'Geçersiz tutar değeri.')
+  .max(2_147_483_647, 'Geçersiz tutar değeri.');
 
 export const updateListingSchema = z.strictObject({
-  title: z.string().trim().max(120).optional(),
-  description: z.string().trim().max(3000).optional(),
+  title: z
+    .string({ error: 'Başlık geçerli bir metin olmalı.' })
+    .trim()
+    .max(LISTING_LIMITS.titleMax, `Başlık en fazla ${LISTING_LIMITS.titleMax} karakter olabilir.`)
+    .optional(),
+  description: z
+    .string({ error: 'Açıklama geçerli bir metin olmalı.' })
+    .trim()
+    .max(LISTING_LIMITS.descriptionMax, `Açıklama en fazla ${LISTING_LIMITS.descriptionMax} karakter olabilir.`)
+    .optional(),
   category: listingCategorySchema.optional(),
   materialType: listingMaterialTypeSchema.optional(),
   condition: listingConditionSchema.nullable().optional(),
-  courseId: marketplaceIdSchema.nullable().optional(),
-  rightsConfirmed: z.boolean().optional(),
+  courseId: courseIdSchema.nullable().optional(),
+  rightsConfirmed: z
+    .boolean({ error: 'Telif ve paylaşım hakkı onayı geçersiz.' })
+    .optional(),
   // Ignored on write (server always writes priceMode=FREE, priceKurus=0); still reject privileged fields via strictObject.
   priceMode: z.unknown().optional(),
   priceKurus: z.unknown().optional(),
@@ -57,24 +108,50 @@ export const updateListingSchema = z.strictObject({
 
 export const createListingSchema = updateListingSchema;
 
-export const submitListingSchema = z.strictObject({
-  rightsConfirmed: z.boolean().optional(),
-}).optional();
+export const submitListingSchema = z
+  .strictObject({
+    rightsConfirmed: z
+      .boolean({ error: 'Telif ve paylaşım hakkı onayı geçersiz.' })
+      .optional(),
+  })
+  .optional();
 
 export const listingStateSchema = z.strictObject({
-  action: z.enum(['RESERVE', 'SOLD', 'REOPEN', 'ARCHIVE']),
+  action: z.enum(['RESERVE', 'SOLD', 'REOPEN', 'ARCHIVE'], {
+    error: 'Geçerli bir ilan işlemi seç.',
+  }),
 });
 
 /** Two-sided handover (ADR-013): the giver sends DELIVERED, the receiver sends RECEIVED. */
 export const listingDeliverySchema = z.strictObject({
-  action: z.enum(['DELIVERED', 'RECEIVED']),
+  action: z.enum(['DELIVERED', 'RECEIVED'], {
+    error: 'Geçerli bir teslim işlemi seç.',
+  }),
 });
 
 export const paginationSchema = z.strictObject({
-  limit: z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
-    .pipe(z.number().int().min(1).max(50))
+  limit: z
+    .union(
+      [
+        z.number(),
+        z.string().regex(/^\d+$/, 'Sayfa boyutu sayı olmalı.').transform(Number),
+      ],
+      { error: 'Sayfa boyutu 1 ile 50 arasında bir tam sayı olmalı.' },
+    )
+    .pipe(
+      z
+        .number({ error: 'Sayfa boyutu sayı olmalı.' })
+        .int('Sayfa boyutu tam sayı olmalı.')
+        .min(1, 'Sayfa boyutu en az 1 olmalı.')
+        .max(50, 'Sayfa boyutu en fazla 50 olabilir.'),
+    )
     .default(20),
-  cursor: z.string().min(1).max(512).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  cursor: z
+    .string({ error: 'Geçersiz sayfalama imleci.' })
+    .min(1, 'Geçersiz sayfalama imleci.')
+    .max(512, 'Geçersiz sayfalama imleci.')
+    .regex(/^[a-zA-Z0-9_-]+$/, 'Geçersiz sayfalama imleci.')
+    .optional(),
 });
 
 export const ownListingsSchema = paginationSchema.extend({

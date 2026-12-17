@@ -8,6 +8,8 @@ import { FORUM_LIMITS, type ForumPostDTO, type ForumPostPageDTO } from '../contr
 import { mentionsContactDetails, placeholderText } from '../policy';
 import { formatDate } from '../format';
 import { ReportButton } from './report-form';
+import { AttachmentGallery } from './attachment-gallery';
+import { AttachmentPicker, uploadForumAttachmentWithProgress, type UploadProgressState } from './attachment-picker';
 
 function PostItem({ post, guest, onChanged }: { post: ForumPostDTO; guest: boolean; onChanged: (post: ForumPostDTO | { id: string; deleted: true }) => void }) {
   const [editing, setEditing] = useState(false);
@@ -72,7 +74,12 @@ function PostItem({ post, guest, onChanged }: { post: ForumPostDTO; guest: boole
             </div>
           </form>
         ) : (
-          <p className="forum-text">{post.body}</p>
+          <>
+            <p className="forum-text">{post.body}</p>
+            {(post.attachments?.length ?? 0) > 0 && (
+              <AttachmentGallery attachments={post.attachments ?? []} isGuest={guest} label="Yanıt ekleri" compact />
+            )}
+          </>
         )
       ) : (
         <p className="forum-placeholder">{placeholderText(post.state, 'post')}</p>
@@ -137,6 +144,8 @@ export function TopicThread({
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [replyFiles, setReplyFiles] = useState<File[]>([]);
+  const [replyProgress, setReplyProgress] = useState<UploadProgressState | null>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
 
   const loadMore = useCallback(
@@ -187,10 +196,26 @@ export function TopicThread({
     setSending(true);
     setReplyError(null);
     try {
-      const created = await request<ForumPostDTO>(`/api/forum/topics/${topicId}/posts`, {
+      let created = await request<ForumPostDTO>(`/api/forum/topics/${topicId}/posts`, {
         method: 'POST',
         body: JSON.stringify({ body: reply }),
       });
+      const failed: string[] = [];
+      const files = [...replyFiles];
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        const update = (percent: number) => setReplyProgress({ currentIndex: i + 1, total: files.length, fileName: file.name, percent });
+        update(0);
+        try {
+          const attachment = await uploadForumAttachmentWithProgress(`/api/forum/posts/${created.id}/attachments`, file, update);
+          created = { ...created, attachments: [...(created.attachments ?? []), attachment] };
+        } catch (e) {
+          failed.push(`${file.name}: ${e instanceof ClientError ? e.message : 'yüklenemedi'}`);
+        }
+      }
+      setReplyProgress(null);
+      setReplyFiles([]);
+      if (failed.length > 0) setReplyError(`Yanıtın gönderildi ancak bazı ekler yüklenemedi. ${failed.join(' · ')}`);
       // Replies are ordered oldest first: load whatever is still missing, then make sure ours is shown.
       let next = cursor;
       for (let i = 0; i < 20 && next; i += 1) next = await loadMore(next, FORUM_LIMITS.pageMax);
@@ -272,6 +297,15 @@ export function TopicThread({
               {reply.trim().length}/{FORUM_LIMITS.postBodyMax} karakter. Düz metin.
             </div>
           </div>
+          <AttachmentPicker
+            id="forum-reply-attachments"
+            files={replyFiles}
+            onChange={setReplyFiles}
+            disabled={sending}
+            uploadProgress={replyProgress}
+            label="Ek (isteğe bağlı)"
+            compact
+          />
           {mentionsContactDetails(reply) && (
             <p role="status" className="forum-note">
               E-posta veya telefon gibi kişisel bilgileri herkese açık yazmak istediğinden emin ol.

@@ -4,25 +4,48 @@ export const CAMPUS_DOMAIN = 'ogr.akdeniz.edu.tr';
 export const OTP_SECONDS = 300;
 export const RESEND_SECONDS = 60;
 
-export const campusEmail = z.string().trim().max(254)
-  .regex(/^[\x21-\x7e]+$/)
+export const campusEmail = z
+  .string({ error: 'Üniversite e-postanı gir.' })
+  .trim()
+  .min(1, 'Üniversite e-postanı gir.')
+  .max(254, 'E-posta adresi en fazla 254 karakter olabilir.')
+  .regex(/^[\x21-\x7e]+$/, 'Geçerli bir @ogr.akdeniz.edu.tr e-posta adresi gir.')
   .transform(value => value.toLowerCase())
-  .pipe(z.email())
-  .refine(value => value.split('@')[1] === CAMPUS_DOMAIN, 'Üniversite e-postanı kullan.');
+  .pipe(z.email({ error: 'Geçerli bir @ogr.akdeniz.edu.tr e-posta adresi gir.' }))
+  .refine(
+    value => value.split('@')[1] === CAMPUS_DOMAIN,
+    'Yalnızca @ogr.akdeniz.edu.tr uzantılı üniversite e-postanı kullan.',
+  );
 
-export const sendCodeBody = z.strictObject({ email: campusEmail, type: z.literal('sign-in') });
-export const verifyCodeBody = z.strictObject({ email: campusEmail, otp: z.string().regex(/^\d{6}$/) });
+export const otpCode = z
+  .string({ error: '6 haneli doğrulama kodunu gir.' })
+  .trim()
+  .regex(/^\d{6}$/, 'Doğrulama kodu 6 haneli rakam olmalı.');
 
-export const password = z.string().min(10, 'Şifren en az 10 karakter olmalı.').max(128);
+export const sendCodeBody = z.strictObject({
+  email: campusEmail,
+  type: z.literal('sign-in', { error: 'Geçersiz doğrulama türü.' }),
+});
+export const verifyCodeBody = z.strictObject({ email: campusEmail, otp: otpCode });
+
+export const password = z
+  .string({ error: 'Şifreni gir.' })
+  .min(10, 'Şifren en az 10 karakter olmalı.')
+  .max(128, 'Şifren en fazla 128 karakter olabilir.');
 export const passwordLoginBody = z.strictObject({ email: campusEmail, password });
 export const passwordSetupBody = z.strictObject({ newPassword: password });
 export const passwordChangeBody = z.strictObject({
-  currentPassword: z.string().min(1, 'Mevcut şifreni gir.').max(128),
+  currentPassword: z
+    .string({ error: 'Mevcut şifreni gir.' })
+    .min(1, 'Mevcut şifreni gir.')
+    .max(128, 'Mevcut şifren en fazla 128 karakter olabilir.'),
   newPassword: password,
-  revokeOtherSessions: z.boolean().optional(),
+  revokeOtherSessions: z
+    .boolean({ error: 'Diğer oturumları kapatma seçeneği geçersiz.' })
+    .optional(),
 });
 export const resetRequestBody = z.strictObject({ email: campusEmail });
-export const resetPasswordBody = z.strictObject({ email: campusEmail, otp: z.string().regex(/^\d{6}$/), password });
+export const resetPasswordBody = z.strictObject({ email: campusEmail, otp: otpCode, password });
 
 const endpoints = new Map([
   ['POST /api/auth/sign-in/email', 'login'],
