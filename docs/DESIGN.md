@@ -1,28 +1,61 @@
-# Approved visual direction — Clean & Bold V2
-> ADR-016 adds separate password login, registration, password recovery and optional moderated profile photos; retain these tokens and responsive shell.
-Source: user-approved desktop/mobile concept (1648×928 composite, conceptual not actual browser screenshot). Earlier cream/beige background is rejected; preserve white, forest and lime. The image has desktop browser at left (~76% width), mobile phone at right (~22%); device framing and outer shadows are presentation only, not UI. Values below are proposed implementation tokens, not exact pixel extraction.
-## Visual analysis
-Desktop header: left bold lowercase kampüs. wordmark with lime dot; divider, campus picker with university icon; wide cool-gray search; favorite, chat (unread lime dot), account icons; bright lime + İlan ver at right. Hero is wide forest block with white heavy sans headline “Kampüsünde keşfet, anlaş, buluş.” latter verbs lime, two-line supporting text, lime primary CTA and white-outline secondary; right candid campus book exchange photo, restrained curved lime stroke. Hero not a carousel. Six evenly spaced neutral-gray category tiles with forest line icons. New listing section starts with heavy black heading, right aligned department/new/popular chips and select. Four product cards and a fifth forest publish promo; photography warm natural desk light, full-width cover crop, heart overlay top right, title, bold price, condition chip, department icon, email verification line. Trend section follows. Mobile header is compact logo + bell/heart; campus selector then full-width search, compressed hero, five category shortcuts, two-column listing grid, persistent bottom nav Keşfet/Favoriler/İlan ver/Mesajlar/Profil with centered lime plus (superseded Dec 2026: Favoriler slot became Forum, see Forum and admin). No beige page backgrounds; photo warmth acceptable. No artificial giant badges or gradients. Image illustrative names/prices/verification are not real records.
-## Tokens
---canvas #FFFFFF; --surface #F5F6F7; --border #E5E7EB; --forest #163C32; --forest-deep #0C3025; --lime #D9EF83; optional stronger CTA #C5F34B subject to visual approval; --ink #171717; --muted #626A70. Lime always dark foreground, white on forest; verify WCAG AA 4.5:1 text, 3:1 large text/control boundaries. Font Geist or Manrope (verify Turkish glyphs), weights 400/500/600/700/800. Base 14–16, page titles 28–36 desktop, mobile 24–28, hero 40–48 desktop/24–28 mobile. Spacing 4/8/12/16/24/32/48; radius 8 controls, 12 cards, 16 hero. Shadows restrained. Lucide 20–24px, accessible labels. Motion 150–200ms reduced-motion support.
-## Layout target
-Desktop container max 1440, horizontal padding 24–32; header 72; hero 280–320 high, roughly 45/55 copy/photo split; category gap 12–16; card grid 4 or 5 columns depending width, image aspect 4:3, object-fit cover. Promo card once on home not in every grid. Tablet 3 columns, mobile 2 columns from 360px, 16px margins and 10–12 gap. Mobile hero 150–190, hide secondary text/CTA only when essential actions remain discoverable. Bottom nav 64 + safe-area, no content overlap. Touch targets >=44px. Test 360/390/768/1024/1440.
-## Screens and behavior
-- Discover /kesfet: shared header, category shortcuts, new/department filters, trend only from real metrics or labeled demo. Search results URL q/category/department/course/condition/min/max/sort; desktop sidebar 240–280, mobile filter drawer, chips and result count, clear/reset; empty state with clear filters. Initial categories only enabled scope; other mockup categories disabled or deferred.
-- Detail /ilan/[id]: gallery thumbnails desktop, swipe mobile, price, state, course, description, seller profile email verified, report; sticky mobile offer/message CTA; owner sees manage. Reserved/sold clearly marked, actions obey server policy.
-- Chat /mesajlar/[id]: desktop 300px conversation list + chat; mobile separate list/detail; header listing summary; outgoing pale lime, incoming cool gray; offer cards show amount, proposer, status, accept/reject/counter only authorized. Composer sticky above visual keyboard; reconnect/retry/pending/errors, accessible updates, no mock online/read status. Keep scroll position when loading older messages.
-- New listing: photos first as original product brief requires, then title/category/course/condition/price mode/description, preview and publish; draft survives upload failure, mobile stepper, keyboard errors and accessible upload. Edit and manage states.
-- Auth: focused centered email, OTP six-digit accessible single logical input supports paste/autocomplete, resend countdown, expired/invalid states, onboarding display name/department; safe return.
-- Profile: avatar optional, email verification badge truthful, own listings tabs active/reserved/sold/archived, edit, settings, logout, privacy/delete request. Public profile only authorized campus data.
-- Favorites: reusable listing grid with remove, empty and unavailable states; notifications tabs messages/offers/system, unread indicators + text, deep link, mark read.
-- Moderation: restrained table/list, campus reports, reason, review/audit; no unrelated chat access.
-## Forum and admin (Dec 2026)
-- Shell (identical for signed-in and signed-out visitors; member-only pages show an in-page login card instead, ADR-012): mobile bottom nav Keşfet / Forum / İlan ver / Mesajlar / Profil (owner decision, option A); favorites (heart) and notifications (bell) are the two 44px header icons on mobile. Desktop header icons: favorites, Forum, messages, notifications, profile, then lime İlan ver. Verified at 360, 390 and 1280 px: no horizontal overflow, all targets >= 44px (docs/evidence/shell-mobile-360.png, shell-mobile-390.png, shell-desktop-1280.png).
-- Notifications gain a Forum tab (type FORUM) next to Mesajlar/Teklifler/Sistem.
-- Forum /forum (Paket B): category cards, pinned and latest topics, search, topic page with replies, follow, report; plain text, no auto-links; white page, forest headings, lime only for the primary "Yeni konu" CTA, `StatusBadge` for Kilitli/Sabit, styles in forum.css.
-- Admin /yonetim (Paket C): stat cards from real counts, report queue with status/target filters, listings, users (ban/warn/role by role), forum moderation, categories, audit log, deletion requests; restrained list/card stacks at 360 px, styles in admin.css. Moderators/admins reach it from the profile page ("Yönetim paneli").
-- Settings: "Hesabım ve verilerim" card files a deletion request (optional reason, status shown, one open request at a time).
-- Shared states: route-level skeletons (grid, list, detail) and error boundaries with retry plus a way out.
-All screens have skeleton, error/retry, empty, offline and forbidden state. Real interactive HTML not flattened reference images. No generated fake ratings, online status or verified student claims. Use own licensed photos or synthetic fixture assets; no entire mockup as background.
-## Acceptance
-Capture Playwright screenshots 360/390/768/1440, inspect next to approved source; no horizontal overflow, accessible keyboard flow/focus and labels, Turkish text wraps, mobile bottom controls remain visible. Use actual data and working actions; no inert buttons. Brand name and exact font still provisional.
+# Visual design system — Kampüs360 Academic Redesign (ADR-018)
+
+> Supersedes the earlier forest/lime visual direction (ADR-005). Logo/icon asset files (`src/app/icon.svg`, `public/*`) remain unchanged by owner decision; all CSS tokens, UI primitives, shell, and screens use the academic navy / orange / turquoise / white palette.
+
+## Design principles
+- **Academic solidarity, not e-commerce**: calm, structured, editorial campus resource-sharing aesthetic for Akdeniz Üniversitesi Mühendislik Fakültesi students and graduates. Slogan: *"Sende durmasın, geleceğe ulaşsın."*
+- **Restrained surfaces**: crisp white canvas (`#ffffff`) and subtle cool off-white surfaces (`#f7f8fa`), fine structural borders (`#e2e7ef`), zero heavy gradients, zero promotional clutter, zero fake ratings or badges.
+- **Strict WCAG AA accessibility**: every foreground/background pair is defined in `src/features/ui/tokens.ts` and verified automatically by `tests/unit/design-contrast.test.ts`.
+
+## Color tokens (`src/app/globals.css`, `src/features/ui/tokens.ts`)
+| Token | Value | Role & contrast rules |
+| --- | --- | --- |
+| `--canvas` | `#ffffff` | Primary page background, cards |
+| `--surface` | `#f7f8fa` | Subtle neutral panels, search input, footer, empty states |
+| `--border` | `#e2e7ef` | Structural hairline dividers and card borders |
+| `--control-border` | `#707d8f` | Input & button boundaries (`>= 3:1` on both `--canvas` and `--surface`) |
+| `--navy` | `#061832` | Primary headings, icons, links, dark hero & active tabs (`17.7:1` on white) |
+| `--navy-deep` | `#041022` | Darker hover/active navy state |
+| `--navy-soft` | `#edf2f8` | Light cool tint for hover states, active nav pills, neutral badges |
+| `--accent` | `#ff9000` | Primary CTA buttons (`İlan paylaş`, `Onaya gönder`). **Foreground MUST always be `--navy` (`7.8:1`); NEVER white (`2.3:1`).** |
+| `--accent-hover` | `#e68200` | Primary CTA hover (`6.4:1` with `--navy`) |
+| `--accent-border` | `#c26d00` | Primary CTA border (`>= 3:1` on white) |
+| `--accent-ink` | `#a35500` | High-contrast warm orange-amber text on light surfaces (wordmark `360`, `>= 5.1:1`) |
+| `--support` | `#62dcc4` | Turquoise supporting accent: focus ring companion, dark-surface highlight (`10.6:1` on `--navy`). **NEVER use as text on light surfaces.** |
+| `--support-soft` | `#e6f8f4` | Light turquoise tint for positive notices, outgoing chat bubbles, selected chips |
+| `--support-ink` | `#0c5e52` | High-contrast teal-family text on white/surface/`--support-soft` (`>= 7.0:1`) |
+| `--ink` | `#111827` | Primary body copy (`>= 16.8:1`) |
+| `--muted` | `#505b6b` | Secondary metadata and hints (`>= 6.5:1` on white and surface) |
+| `--critical` | `#b02233` | Validation errors, destructive actions (`>= 6.1:1` on white and `--critical-soft`) |
+| `--critical-soft` | `#fdf2f4` | Light rose error tint |
+| `--focus` | `#061832` | Keyboard `:focus-visible` outline paired with `0 0 0 4px var(--support)` (or `--support` outline on dark surfaces) |
+
+## Shared UI & Typography
+- Canonical shared UI entrypoint: `src/features/ui/index.ts` (re-exporting primitives from `src/components/ui`, design tokens from `src/features/ui/tokens.ts`, and landing sections).
+- Font: Geist / system sans-serif stack with full Turkish glyph support (`ç, ğ, ı, İ, ö, ş, ü`).
+- Spacing scale: `4 / 8 / 12 / 16 / 24 / 32 / 48px`; radii: `8px` controls, `12px` cards, `16px` hero/state banners.
+- Motion: `160ms` transitions disabled under `prefers-reduced-motion: reduce`.
+- Touch targets: minimum `44×44px` across interactive controls and mobile navigation.
+
+## Responsive shell (Header, Mobile Nav, Footer)
+- **Desktop header (`>= 64rem`)**:
+  - Left: `Kampüs360` wordmark → `/`
+  - Primary nav (`Ana bağlantılar`): `Ana Sayfa` (`/`), `Keşfet` (`/kesfet`), `Forum` (`/forum`)
+  - Center: global search (`placeholder="Kitap, ders notu, araç gereç ara..."`) → `/kesfet?q=`
+  - Right (`Hesap ve ilanlar`), hydrated safely via `GET /api/header-status` (always `200 OK`, `Cache-Control: private, no-store`):
+    - **Member**: `Favoriler`, `Mesajlar` (with real unread count badge), `Bildirimler` (with real unread count badge), accessible `Profil` link + dropdown menu (`Profilim`, `İlanlarım`, `Favorilerim`, `Ayarlar`, plus `Yönetim paneli` for staff), and orange `İlan paylaş` CTA.
+    - **Guest**: `Giriş yap`, `Kayıt ol`, and orange `İlan paylaş` CTA.
+- **Mobile header (`< 64rem`)**: compact two-row layout (Row 1: wordmark + `Favoriler` heart + `Bildirimler` bell with unread badge; Row 2: search box) keeping chat composer visible at `390×450`.
+- **Mobile bottom navigation (`Ana menü`, `< 64rem`)**: 5 tabs — `Keşfet`, `Forum`, `İlan paylaş` (orange `--accent` pill with `--navy` icon), `Mesajlar` (with unread badge), `Profil`. Safe-area aware, zero horizontal overflow from `360px` upward.
+- **Footer (`SiteFooter`)**: `Hakkımızda`, `Nasıl çalışır?`, `SSS`, `İletişim`, `Topluluk kuralları`, `Gizlilik politikası`, `Kullanım koşulları`, plus the independent student platform disclaimer (*"Kampüs360 bağımsız bir öğrenci platformudur; Akdeniz Üniversitesi'nin resmî hizmeti değildir."*).
+
+## Screen & feature guidelines
+- **Home (`/`)**: 3-slide academic hero with pause/keyboard/reduced-motion support, 5 academic category cards (`Kitaplar`, `Ders notları`, `Araç gereçler`, `Dijital kaynaklar`, `Diğer akademik materyaller`), real approved latest listings (no synthetic cards), and transparent moderation-aware "Nasıl çalışır?" steps.
+- **Discover (`/kesfet`)**: URL-backed filters (category, department, course, material type, physical condition, digital file kind), newest-first ordering, no price/swap/popularity controls.
+- **Listing detail & editor (`/ilan/[id]`, `/ilan/yeni`, `/ilan/[id]/duzenle`)**: physical photos or digital file attachments with copyright confirmation, "Onaya gönder" submission flow (ADR-017), no prices/swap modes.
+- **Chat (`/mesajlar/[id]`)**: incoming neutral surface bubbles, outgoing `--support-soft` bubbles, sticky composer above mobile keyboard, honest connection/delivery states.
+- **Forum (`/forum`) & Admin (`/yonetim`)**: dedicated `forum.css` and `admin.css` using exclusively `--navy*`, `--accent*`, `--support*`, and neutral tokens.
+
+## Verification
+- Unit: `tests/unit/design-contrast.test.ts` (WCAG AA contrast + zero forest/lime CSS regression), `tests/unit/shell-navigation.test.ts`, `tests/unit/mail-template.test.ts`.
+- Responsive E2E: verified across `360 / 390 / 768 / 1024 / 1440px` with zero horizontal overflow, `>= 44px` touch targets, and visible mobile keyboard chat composer.
