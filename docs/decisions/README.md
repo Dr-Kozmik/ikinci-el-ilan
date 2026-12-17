@@ -18,4 +18,5 @@ Status: baseline proposed unless user decision explicitly identified. Record dat
 - [ADR-012 guest browsing](012-guest-browsing.md): signed-out visitors browse ACTIVE listings of the default campus read-only; no seller ids, no writes; per-IP rate limit; stays noindex. Reverses the old members-only listing rule.
 - [ADR-013 Kampüs360](013-kampus360-sharing.md): no prices (giveaway or swap), interest requests on `Offer` with amount 0, two-sided handover, masked names + animal avatars, photo moderation queue, rename to Kampüs360. Supersedes the price/offer parts of ADR-002.
 
+- [ADR-017 mandatory moderation](017-mandatory-moderation.md): every new listing and forum topic needs moderator approval; edits of approved content go to review while the live version stays public; submissions, revisions, reasons and audit.
 Note: ADR-001 to ADR-008 are one-line records only; their dates, options and consequences were never written down in separate files (audit F-26). They are listed unchanged and are not reconstructed here. ADR-009 and later use the full format.

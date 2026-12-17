@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createFactories, createTestDb } from '../helpers/factories';
+import { approveTopicForTest, createFactories, createTestDb } from '../helpers/factories';
 
 const url = process.env.INTEGRATION_DATABASE_URL;
 if (!url) throw new Error('INTEGRATION_DATABASE_URL must point to the migrated test database.');
@@ -69,6 +69,7 @@ describe('forum service', () => {
     const evil = '<script>alert(1)</script> ve düz metin';
     const topic = await svc.createTopic(as(author), { categoryId: cat.id, title: 'XSS deneme başlığı', body: evil });
     expect(topic.body).toBe(evil);
+    await approveTopicForTest(db, topic.id);
     for (let i = 0; i < 3; i += 1) {
       await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: `Sıralama ${i} konusu` });
     }
@@ -89,9 +90,14 @@ describe('forum service', () => {
     const old = await f.topic({ universityId: uid, categoryId: category.id, authorId: author.id, createdAt: new Date(Date.now() - 16 * 60_000) });
     expect(await code(svc.updateTopic(as(author), old.id, { title: 'Yeni başlık metni' }))).toBe('EDIT_WINDOW_CLOSED:409');
     const fresh = await f.topic({ universityId: uid, categoryId: category.id, authorId: author.id });
-    const edited = await svc.updateTopic(as(author), fresh.id, { title: 'Güncel başlık metni' });
-    expect(edited.title).toBe('Güncel başlık metni');
-    expect(edited.edited).toBe(true);
+    // Minor body edit on an APPROVED topic applies directly within the edit window.
+    const minorEdited = await svc.updateTopic(as(author), fresh.id, { body: 'Bu bir test konusunun metnidir!' });
+    expect(minorEdited.body).toBe('Bu bir test konusunun metnidir!');
+    expect(minorEdited.edited).toBe(true);
+    // Significant edit (changing title) keeps live title intact and queues a pendingEdit for moderation.
+    const significantEdited = await svc.updateTopic(as(author), fresh.id, { title: 'Güncel başlık metni' });
+    expect(significantEdited.title).toBe(fresh.title);
+    expect(significantEdited.pendingEdit).toMatchObject({ title: 'Güncel başlık metni' });
     expect(await code(svc.updateTopic(as(campus.other), fresh.id, { title: 'Başkası düzenliyor' }))).toBe('FORBIDDEN:403');
 
     const post = await f.post({ topicId: fresh.id, authorId: author.id });

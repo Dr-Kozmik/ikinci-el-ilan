@@ -1,11 +1,13 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
 import { E2E_BASE_URL } from './helpers/env';
+import { approveTargetViaAdminApi, signInStaff } from './helpers/moderation';
 
 const ORIGIN = E2E_BASE_URL;
 
 async function createPublishedListingViaApi(
   req: APIRequestContext,
+  adminContext: BrowserContext,
   title: string,
 ): Promise<string> {
   const created = await req.post('/api/listings', {
@@ -25,6 +27,7 @@ async function createPublishedListingViaApi(
     data: {},
   });
   expect(published.status()).toBe(200);
+  await approveTargetViaAdminApi(adminContext, { target: 'LISTING', targetId: draft.id });
   return draft.id;
 }
 
@@ -56,8 +59,10 @@ test.describe('Realtime resilience and concurrency invariants', () => {
 
     const contextA = await browser.newContext(contextOptions);
     const contextB = await browser.newContext(contextOptions);
+    const contextAdmin = await browser.newContext(contextOptions);
 
     try {
+      await signInStaff(contextAdmin, { displayName: 'Realtime Yönetici' });
       const pageA = await contextA.newPage();
       const pageB = await contextB.newPage();
 
@@ -73,6 +78,7 @@ test.describe('Realtime resilience and concurrency invariants', () => {
       // --- Part 1: Offline / Online + message sent while reconnecting delivered exactly once ---
       const listingId1 = await createPublishedListingViaApi(
         pageA.request,
+        contextAdmin,
         'Akışkanlar Mekaniği',
       );
       const convId1 = await createConversationViaApi(pageB.request, listingId1);
@@ -125,6 +131,7 @@ test.describe('Realtime resilience and concurrency invariants', () => {
       // --- Part 2: Concurrent accept from two pages -> one 200 success, one 409 conflict message ---
       const listingId2 = await createPublishedListingViaApi(
         pageA.request,
+        contextAdmin,
         'Mukavemet I',
       );
       const convId2 = await createConversationViaApi(pageB.request, listingId2);
@@ -176,6 +183,7 @@ test.describe('Realtime resilience and concurrency invariants', () => {
     } finally {
       await contextA.close();
       await contextB.close();
+      await contextAdmin.close();
     }
   });
 });

@@ -47,6 +47,7 @@ export function NewTopicForm({ categories: initialCategories, initialCategoryId 
           {error}
         </p>
       )}
+      <p className="forum-note">Konun yönetici onayından sonra yayınlanacak.</p>
       <div className="campus-field">
         <label htmlFor="topic-category" className="campus-field__label">
           Kategori
@@ -133,7 +134,7 @@ export function NewTopicForm({ categories: initialCategories, initialCategoryId 
       )}
       <div className="forum-form__actions">
         <button type="submit" disabled={busy || categories.length === 0} className="campus-button campus-button--primary campus-button--md">
-          {busy ? 'Yayınlanıyor…' : 'Konuyu yayınla'}
+          {busy ? 'Gönderiliyor…' : 'Onaya gönder'}
         </button>
       </div>
     </form>

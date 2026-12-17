@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSessionCookie } from '../helpers/admin-session';
-import { createFactories, createTestDb } from '../helpers/factories';
+import { approveTopicForTest, createFactories, createTestDb } from '../helpers/factories';
 
 // Env must be in place before the app modules (db, auth) are imported, hence the dynamic imports below.
 const SECRET = 'integration-secret-integration-secret-0123456789';
@@ -264,6 +264,7 @@ describe('moderating member-made categories', () => {
     const moderator = await member(universityId, 'MODERATOR');
     const created = await svc.createCategory(author.actor, { name: 'Arşiv Okuma' });
     const topic = await svc.createTopic(author.actor, { categoryId: created.id, title: 'Arşivden önce açıldı', body: 'Bu konu arşivden sonra da okunabilmeli.' });
+    await approveTopicForTest(db, topic.id);
     await mod.manageCategory(moderator.actor, { action: 'archive', id: created.id, reason: 'Arşiv davranışı denemesi.' });
 
     expect(await code(svc.createTopic(author.actor, { categoryId: created.id, title: 'Arşive yeni konu', body: 'Yeterince uzun gövde metni.' }))).toBe('CATEGORY_ARCHIVED:409');

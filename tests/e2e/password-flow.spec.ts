@@ -23,7 +23,7 @@ test('verify once, use a password, recover it, upload profile and multiple listi
   await page.goto('/ilan/yeni');
   await page.getByLabel('Kitap fotoğrafı yükle').setInputFiles(['public/assets/demo/termodinamik-2.webp', 'public/assets/demo/mukavemet-1.webp']);
   await expect(page.getByRole('heading', { name: '1. Kitabının fotoğrafları (2/6)', exact: true })).toBeVisible();
-  await expect(page.getByText('2 fotoğraf taslağa kaydedildi.', { exact: false })).toBeVisible();
+  await expect(page.getByText('2 fotoğraf kaydedildi.', { exact: false })).toBeVisible();
   await page.screenshot({ path: 'artifacts/password-flow/listing-multiple-1440.png', fullPage: true });
   await page.goto('/profil');
   await page.getByRole('button', { name: 'Çıkış yap', exact: true }).click();

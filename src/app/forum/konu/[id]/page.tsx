@@ -35,6 +35,26 @@ export default async function ForumTopicPage({ params }: Props) {
   ];
 
   if (hiddenForMember) {
+    if (topic.moderationStatus === 'REMOVED') {
+      return (
+        <>
+          <Breadcrumb items={crumbs} />
+          <section className="forum-mod-band forum-mod-band--removed" aria-label="Moderasyon durumu">
+            <div className="forum-mod-band__head">
+              <StatusBadge label="Yayından kaldırıldı" tone="negative" />
+              <h1 className="forum-mod-band__title">Yayından kaldırıldı</h1>
+            </div>
+            {topic.removalReason ? (
+              <p className="forum-mod-band__reason">
+                <strong>Gerekçe:</strong> {topic.removalReason}
+              </p>
+            ) : (
+              <p className="forum-mod-band__desc">{placeholderText('HIDDEN', 'topic')}</p>
+            )}
+          </section>
+        </>
+      );
+    }
     return (
       <>
         <Breadcrumb items={crumbs} />
@@ -45,10 +65,77 @@ export default async function ForumTopicPage({ params }: Props) {
 
   const posts = await listPosts(actor, topic.id, { limit: 20 });
   const readable = topic.body !== null;
-  const replyHint = topic.locked ? 'Bu konu kilitli; yeni yanıt yazılamıyor.' : 'Bu konuya yanıt yazılamıyor.';
+  const isApproved = topic.moderationStatus === 'APPROVED';
+  const replyHint = !isApproved
+    ? 'Konu yönetici onayından geçmeden yanıt yazılamaz.'
+    : topic.locked
+      ? 'Bu konu kilitli; yeni yanıt yazılamıyor.'
+      : 'Bu konuya yanıt yazılamıyor.';
+
+  const showPendingBand = topic.moderationStatus === 'PENDING';
+  const showRejectedBand = topic.moderationStatus === 'REJECTED';
+  const showRemovedBand = topic.moderationStatus === 'REMOVED';
+  const showPendingEditBand = isApproved && Boolean(topic.pendingEdit);
+
   return (
     <>
       <Breadcrumb items={crumbs} />
+      {showPendingBand && (
+        <section role="status" className="forum-mod-band forum-mod-band--pending" aria-label="Moderasyon durumu">
+          <div className="forum-mod-band__head">
+            <StatusBadge label="İnceleniyor" tone="attention" />
+            <h2 className="forum-mod-band__title">İnceleniyor</h2>
+          </div>
+          <p className="forum-mod-band__desc">
+            Konun incelemeye alındı. Yönetici onayından sonra yayınlanacak. Onaylanana kadar diğer üyeler göremez ve yanıt yazamaz.
+          </p>
+        </section>
+      )}
+      {showRejectedBand && (
+        <section role="status" className="forum-mod-band forum-mod-band--rejected" aria-label="Moderasyon durumu">
+          <div className="forum-mod-band__head">
+            <StatusBadge label="Reddedildi" tone="negative" />
+            <h2 className="forum-mod-band__title">Reddedildi</h2>
+          </div>
+          {topic.rejectionReason && (
+            <p className="forum-mod-band__reason">
+              <strong>Gerekçe:</strong> {topic.rejectionReason}
+            </p>
+          )}
+          <p className="forum-mod-band__desc">Konunu aşağıdan düzenleyip yeniden onaya gönderebilirsin.</p>
+        </section>
+      )}
+      {showRemovedBand && (
+        <section role="status" className="forum-mod-band forum-mod-band--removed" aria-label="Moderasyon durumu">
+          <div className="forum-mod-band__head">
+            <StatusBadge label="Yayından kaldırıldı" tone="negative" />
+            <h2 className="forum-mod-band__title">Yayından kaldırıldı</h2>
+          </div>
+          {topic.removalReason && (
+            <p className="forum-mod-band__reason">
+              <strong>Gerekçe:</strong> {topic.removalReason}
+            </p>
+          )}
+        </section>
+      )}
+      {showPendingEditBand && topic.pendingEdit && (
+        <section role="status" className="forum-mod-band forum-mod-band--edit" aria-label="Bekleyen düzenleme">
+          <div className="forum-mod-band__head">
+            <StatusBadge label="Bekleyen düzenleme" tone="attention" />
+            <h2 className="forum-mod-band__title">Bekleyen düzenleme</h2>
+          </div>
+          <p className="forum-mod-band__desc">
+            Düzenlemen yönetici onayı bekliyor. Onaylanana kadar konun mevcut haliyle yayında kalır.
+          </p>
+          <details className="forum-mod-band__preview">
+            <summary>Önerilen düzenlemeyi görüntüle</summary>
+            <div className="forum-mod-band__preview-content">
+              <p className="forum-mod-band__preview-title">{topic.pendingEdit.title}</p>
+              <p className="forum-text">{topic.pendingEdit.body}</p>
+            </div>
+          </details>
+        </section>
+      )}
       <article className="forum-topic-view">
         <header>
           <h1 className="forum-title">{readable ? topic.title : placeholderText(topic.state, 'topic')}</h1>
@@ -77,7 +164,7 @@ export default async function ForumTopicPage({ params }: Props) {
         initial={posts}
         viewerKind={guest ? 'guest' : 'member'}
         loginHref={guest ? guestLoginHref(`/forum/konu/${topic.id}`) : undefined}
-        canReply={guest ? topic.status === 'OPEN' : topic.permissions.reply}
+        canReply={isApproved && (guest ? topic.status === 'OPEN' : topic.permissions.reply)}
         replyHint={replyHint}
       />
     </>

@@ -131,9 +131,15 @@ export async function createOffer(
 
       const listing = await tx.listing.findFirst({
         where: { id: conversation.listingId, universityId: actor.universityId },
-        select: { id: true, title: true, status: true, acceptedOfferId: true },
+        select: { id: true, title: true, status: true, moderationStatus: true, acceptedOfferId: true },
       });
       assert(listing, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
+      assert(
+        listing.moderationStatus === 'APPROVED',
+        'LISTING_NOT_APPROVED',
+        'Bu ilan henüz onaylanmadığı veya kaldırıldığı için teklif verilemez.',
+        409,
+      );
       assert(
         listing.status === 'ACTIVE',
         'LISTING_NOT_ACTIVE',
@@ -265,7 +271,7 @@ export async function acceptOffer(actor: Actor, offerIdInput: string): Promise<O
       const [listing, current] = await Promise.all([
         tx.listing.findFirst({
           where: { id: initial.listingId, universityId: actor.universityId },
-          select: { id: true, title: true, status: true, acceptedOfferId: true },
+          select: { id: true, title: true, status: true, moderationStatus: true, acceptedOfferId: true },
         }),
         tx.offer.findUnique({
           where: { id: initial.id },
@@ -275,6 +281,12 @@ export async function acceptOffer(actor: Actor, offerIdInput: string): Promise<O
 
       assert(listing, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
       assert(current, 'OFFER_NOT_FOUND', 'Teklif bulunamadı.', 404);
+      assert(
+        listing.moderationStatus === 'APPROVED',
+        'LISTING_NOT_APPROVED',
+        'Bu ilan onaylı olmadığı için teklif kabul edilemez.',
+        409,
+      );
       assert(
         listing.status === 'ACTIVE',
         'LISTING_NOT_ACTIVE',

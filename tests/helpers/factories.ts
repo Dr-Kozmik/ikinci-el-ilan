@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import {
   PrismaClient,
+  type ContentModerationStatus,
   type ForumPostStatus,
   type ForumTopicStatus,
   type ReportStatus,
@@ -104,9 +105,14 @@ export function createFactories(db: PrismaClient, run: string = randomUUID().sli
     title?: string;
     body?: string;
     status?: ForumTopicStatus;
+    moderationStatus?: ContentModerationStatus;
     pinned?: boolean;
     createdAt?: Date;
   }) {
+    const status = options.status ?? 'OPEN';
+    const moderationStatus =
+      options.moderationStatus ?? (status === 'HIDDEN' || status === 'DELETED' ? 'REMOVED' : 'APPROVED');
+    const publishedAt = moderationStatus === 'APPROVED' ? (options.createdAt ?? new Date()) : null;
     return db.forumTopic.create({
       data: {
         universityId: options.universityId,
@@ -114,7 +120,10 @@ export function createFactories(db: PrismaClient, run: string = randomUUID().sli
         authorId: options.authorId,
         title: options.title ?? `Örnek konu ${next()}`,
         body: options.body ?? 'Bu bir test konusunun metnidir.',
-        status: options.status ?? 'OPEN',
+        status,
+        moderationStatus,
+        publishedAt,
+        submittedAt: options.createdAt ?? new Date(),
         pinned: options.pinned ?? false,
         ...(options.createdAt ? { createdAt: options.createdAt, lastPostAt: options.createdAt } : {}),
       },
@@ -158,7 +167,17 @@ export function createFactories(db: PrismaClient, run: string = randomUUID().sli
     });
   }
 
-  async function listing(options: { universityId: string; sellerId: string; status?: 'DRAFT' | 'ACTIVE' | 'HIDDEN'; title?: string }) {
+  async function listing(options: {
+    universityId: string;
+    sellerId: string;
+    status?: 'DRAFT' | 'ACTIVE' | 'RESERVED' | 'SOLD' | 'ARCHIVED' | 'HIDDEN';
+    moderationStatus?: ContentModerationStatus;
+    title?: string;
+  }) {
+    const status = options.status ?? 'ACTIVE';
+    const moderationStatus =
+      options.moderationStatus ?? (status === 'DRAFT' ? 'DRAFT' : status === 'HIDDEN' ? 'REMOVED' : 'APPROVED');
+    const now = new Date();
     return db.listing.create({
       data: {
         universityId: options.universityId,
@@ -168,7 +187,10 @@ export function createFactories(db: PrismaClient, run: string = randomUUID().sli
         condition: 'GOOD',
         priceMode: 'SWAP',
         priceKurus: 0,
-        status: options.status ?? 'ACTIVE',
+        status,
+        moderationStatus,
+        publishedAt: moderationStatus === 'APPROVED' ? now : null,
+        submittedAt: moderationStatus === 'DRAFT' ? null : now,
       },
     });
   }
@@ -185,6 +207,7 @@ export function createFactories(db: PrismaClient, run: string = randomUUID().sli
       const byUser = { in: userIds };
       await tx.auditLog.deleteMany({ where: { OR: [inCampus, { actorId: byUser }] } });
       await tx.moderationAction.deleteMany({ where: { moderatorId: byUser } });
+      await tx.moderationSubmission.deleteMany({ where: { OR: [inCampus, { authorId: byUser }] } });
       await tx.report.deleteMany({ where: { OR: [inCampus, { reporterId: byUser }] } });
       await tx.accountDeletionRequest.deleteMany({ where: { OR: [{ userId: byUser }, { resolvedById: byUser }] } });
       await tx.forumTopicFollow.deleteMany({ where: { userId: byUser } });
@@ -209,3 +232,52 @@ export function createFactories(db: PrismaClient, run: string = randomUUID().sli
 }
 
 export type Factories = ReturnType<typeof createFactories>;
+
+/** Approves a listing directly in integration tests (marks PENDING submissions APPROVED and sets publishedAt). */
+export async function approveListingForTest(db: PrismaClient, listingId: string, publishedAt: Date = new Date()) {
+  return db.$transaction(async (tx) => {
+    const listing = await tx.listing.update({
+      where: { id: listingId },
+      data: {
+        status: 'ACTIVE',
+        moderationStatus: 'APPROVED',
+        publishedAt,
+        submittedAt: publishedAt,
+        moderatedAt: publishedAt,
+        rejectionReason: null,
+        removalReason: null,
+      },
+    });
+    await tx.moderationSubmission.updateMany({
+      where: { listingId, decision: 'PENDING' },
+      data: { decision: 'APPROVED', decidedAt: publishedAt },
+    });
+    await tx.listingImage.updateMany({
+      where: { listingId, revisionState: 'LIVE', moderationStatus: 'PENDING' },
+      data: { moderationStatus: 'APPROVED', reviewedAt: publishedAt },
+    });
+    return listing;
+  });
+}
+
+/** Approves a forum topic directly in integration tests (marks PENDING submissions APPROVED and sets publishedAt). */
+export async function approveTopicForTest(db: PrismaClient, topicId: string, publishedAt: Date = new Date()) {
+  return db.$transaction(async (tx) => {
+    const topic = await tx.forumTopic.update({
+      where: { id: topicId },
+      data: {
+        moderationStatus: 'APPROVED',
+        publishedAt,
+        submittedAt: publishedAt,
+        moderatedAt: publishedAt,
+        rejectionReason: null,
+        removalReason: null,
+      },
+    });
+    await tx.moderationSubmission.updateMany({
+      where: { topicId, decision: 'PENDING' },
+      data: { decision: 'APPROVED', decidedAt: publishedAt },
+    });
+    return topic;
+  });
+}

@@ -57,8 +57,8 @@ describe('forum guest read (service)', () => {
     const open = await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: 'Açık konu başlığı' });
     const locked = await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: 'Kilitli konu başlığı', status: 'LOCKED' });
     const hidden = await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: 'GIZLI-BASLIK', body: 'GIZLI-GOVDE-METNI', status: 'HIDDEN' });
-    const deletedEmpty = await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: 'Silinmis bos', status: 'DELETED' });
-    const deletedReplies = await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: 'SILINMIS-BASLIK', body: 'SILINMIS-GOVDE', status: 'DELETED' });
+    const deletedEmpty = await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: 'Silinmis bos', status: 'DELETED', moderationStatus: 'APPROVED' });
+    const deletedReplies = await f.topic({ universityId: uid, categoryId: cat.id, authorId: author.id, title: 'SILINMIS-BASLIK', body: 'SILINMIS-GOVDE', status: 'DELETED', moderationStatus: 'APPROVED' });
     await f.post({ topicId: deletedReplies.id, authorId: author.id });
     await db.forumTopic.update({ where: { id: deletedReplies.id }, data: { postCount: 1 } });
 

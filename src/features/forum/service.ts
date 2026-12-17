@@ -1,13 +1,18 @@
 import 'server-only';
 import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
-import { db } from '@/lib/db';
+import { db, lockForumTopic } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { isModerator, type Actor } from '@/lib/permissions';
 import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { writeAudit } from '@/lib/audit';
-import { forumViewer, visibleTopicWhere } from './access';
+import { appendUserEvents } from '@/features/events/service';
+import { createNotificationRecord } from '@/features/notifications/service';
+import { prepareStaffModerationNotifications } from '@/features/moderation/notifications';
+import { isSignificantTopicEdit } from '@/features/moderation/significance';
+import { buildForumTopicSnapshot, parseForumTopicSnapshot } from '@/features/moderation/snapshots';
+import { forumViewer, publicForumTopicWhere, visibleTopicWhere } from './access';
 import {
   FORUM_LIMITS,
   categorySlugCandidate,
@@ -32,6 +37,7 @@ import {
   type ForumPostPageDTO,
   type ForumTopicDTO,
   type ForumTopicPageDTO,
+  type ForumTopicSummaryDTO,
   type ListPostsQueryInput,
   type ListTopicsQueryInput,
   type UpdatePostInput,
@@ -72,7 +78,7 @@ export async function listCategories(actor: Viewer): Promise<{ items: ForumCateg
     }),
     db.forumTopic.groupBy({
       by: ['categoryId'],
-      where: { universityId: actor.universityId, status: { in: [...READABLE] } },
+      where: publicForumTopicWhere(actor.universityId),
       _count: { _all: true },
     }),
   ]);
@@ -242,9 +248,43 @@ async function loadTopicRow(actor: Viewer, topicId: string) {
   return row;
 }
 
+async function nextTopicSubmissionRevision(tx: Prisma.TransactionClient, topicId: string): Promise<number> {
+  const agg = await tx.moderationSubmission.aggregate({
+    where: { topicId },
+    _max: { revision: true },
+  });
+  return (agg._max.revision ?? 0) + 1;
+}
+
+export async function listOwnTopics(actor: Actor): Promise<{ items: ForumTopicSummaryDTO[] }> {
+  const viewer = await forumViewer(actor);
+  const rows = await db.forumTopic.findMany({
+    where: {
+      universityId: actor.universityId,
+      authorId: actor.userId,
+      status: { not: 'DELETED' },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 100,
+    select: topicSelect,
+  });
+  return { items: rows.map((row) => toTopicSummary(row, viewer)) };
+}
+
 export async function getTopic(actor: Viewer, topicId: string): Promise<ForumTopicDTO> {
   const [row, viewer] = await Promise.all([loadTopicRow(actor, topicId), forumViewer(actor)]);
-  if (isGuest(actor)) return toTopicDTO(row, viewer, false);
+  const guest = isGuest(actor);
+  const isOwnerOrMod = !guest && (viewer.moderator || row.authorId === actor.userId);
+  if (
+    row.moderationStatus === 'PENDING' ||
+    row.moderationStatus === 'REJECTED' ||
+    row.moderationStatus === 'DRAFT'
+  ) {
+    if (!isOwnerOrMod) throw notFound('topic');
+  } else if (row.moderationStatus === 'REMOVED' && row.status !== 'HIDDEN') {
+    if (!isOwnerOrMod) throw notFound('topic');
+  }
+  if (guest) return toTopicDTO(row, viewer, false);
   const follow = await db.forumTopicFollow.findUnique({
     where: { userId_topicId: { userId: actor.userId, topicId: row.id } },
     select: { userId: true },
@@ -257,20 +297,64 @@ export async function createTopic(actor: Actor, rawInput: CreateTopicInput): Pro
   await enforceRateLimit(RATE_LIMITS.forumTopicCreate, actor.userId);
   const category = await db.forumCategory.findFirst({
     where: { id: input.categoryId, universityId: actor.universityId },
-    select: { id: true, archivedAt: true },
+    select: { id: true, name: true, archivedAt: true },
   });
   if (!category) throw notFound('category');
   if (category.archivedAt) throw new AppError('CATEGORY_ARCHIVED', 'Bu kategoriye yeni konu açılamıyor.', 409);
 
-  const row = await db.forumTopic.create({
-    data: {
+  const now = new Date();
+  const row = await db.$transaction(async (tx) => {
+    const created = await tx.forumTopic.create({
+      data: {
+        universityId: actor.universityId,
+        categoryId: category.id,
+        authorId: actor.userId,
+        title: input.title,
+        body: input.body,
+        moderationStatus: 'PENDING',
+        submittedAt: now,
+        publishedAt: null,
+      },
+      select: topicSelect,
+    });
+    const submission = await tx.moderationSubmission.create({
+      data: {
+        universityId: actor.universityId,
+        target: 'FORUM_TOPIC',
+        kind: 'INITIAL',
+        topicId: created.id,
+        authorId: actor.userId,
+        revision: 1,
+        snapshot: buildForumTopicSnapshot({
+          title: created.title,
+          body: created.body,
+          categoryId: category.id,
+          categoryName: created.category.name,
+        }),
+        decision: 'PENDING',
+        submittedAt: now,
+      },
+      select: { id: true },
+    });
+    const authorNotification = await createNotificationRecord(tx, {
+      userId: actor.userId,
+      type: 'MODERATION',
+      title: 'Konun incelemeye alındı',
+      body: 'Konun incelemeye alındı. Yönetici onayından sonra yayınlanacak.',
+      href: `/forum/konu/${created.id}`,
+    });
+    const staffEvents = await prepareStaffModerationNotifications(tx, {
       universityId: actor.universityId,
-      categoryId: category.id,
-      authorId: actor.userId,
-      title: input.title,
-      body: input.body,
-    },
-    select: topicSelect,
+      excludeUserId: actor.userId,
+      title: 'Onay bekleyen yeni forum konusu',
+      body: `“${created.title}” konusu yönetici onayı bekliyor.`,
+      href: `/yonetim/onay/${submission.id}`,
+    });
+    await appendUserEvents(tx, [
+      { userId: actor.userId, type: 'notification.created', payload: { notification: authorNotification } },
+      ...staffEvents,
+    ]);
+    return created;
   });
   return toTopicDTO(row, await forumViewer(actor), false);
 }
@@ -301,42 +385,272 @@ export async function updateTopic(actor: Actor, topicId: string, rawInput: Updat
   const input = updateTopicSchema.parse(rawInput);
   await enforceRateLimit(RATE_LIMITS.forumEdit, actor.userId);
   const now = new Date();
-  const { count } = await db.forumTopic.updateMany({
-    where: {
-      id: id.data,
-      universityId: actor.universityId,
-      authorId: actor.userId,
-      status: 'OPEN',
-      createdAt: { gte: editDeadline(now) },
-    },
-    data: { ...(input.title === undefined ? {} : { title: input.title }), ...(input.body === undefined ? {} : { body: input.body }), editedAt: now },
-  });
-  if (count === 0) {
-    const row = await db.forumTopic.findFirst({
+
+  await db.$transaction(async (tx) => {
+    const locked = await lockForumTopic(tx, id.data);
+    if (!locked) throw notFound('topic');
+    const topic = await tx.forumTopic.findFirst({
       where: { id: id.data, universityId: actor.universityId },
-      select: { authorId: true, status: true, createdAt: true },
+      select: {
+        id: true,
+        categoryId: true,
+        authorId: true,
+        title: true,
+        body: true,
+        status: true,
+        moderationStatus: true,
+        createdAt: true,
+        category: { select: { name: true } },
+      },
     });
-    throw authorWriteError(row, actor, ['OPEN']);
-  }
+    if (!topic) throw notFound('topic');
+    if (topic.authorId !== actor.userId) {
+      throw new AppError('FORBIDDEN', 'Bu içerik üzerinde işlem yapamazsın.', 403);
+    }
+    if (topic.status !== 'OPEN' || topic.moderationStatus === 'REMOVED') {
+      throw new AppError('INVALID_STATE', 'Bu içerik artık düzenlenemez.', 409);
+    }
+
+    // Case A: REJECTED (or DRAFT) topic — edit directly, stays REJECTED until author calls submitTopic.
+    if (topic.moderationStatus === 'REJECTED' || topic.moderationStatus === 'DRAFT') {
+      await tx.forumTopic.update({
+        where: { id: topic.id },
+        data: {
+          ...(input.title === undefined ? {} : { title: input.title }),
+          ...(input.body === undefined ? {} : { body: input.body }),
+          editedAt: now,
+        },
+      });
+      return;
+    }
+
+    // Case B: PENDING topic — edit directly and supersede open INITIAL submission with updated snapshot.
+    if (topic.moderationStatus === 'PENDING') {
+      const nextTitle = input.title ?? topic.title;
+      const nextBody = input.body ?? topic.body;
+      await tx.forumTopic.update({
+        where: { id: topic.id },
+        data: {
+          title: nextTitle,
+          body: nextBody,
+          editedAt: now,
+        },
+      });
+      await tx.moderationSubmission.updateMany({
+        where: { topicId: topic.id, decision: 'PENDING' },
+        data: { decision: 'SUPERSEDED', decidedAt: now },
+      });
+      const revision = await nextTopicSubmissionRevision(tx, topic.id);
+      await tx.moderationSubmission.create({
+        data: {
+          universityId: actor.universityId,
+          target: 'FORUM_TOPIC',
+          kind: 'INITIAL',
+          topicId: topic.id,
+          authorId: actor.userId,
+          revision,
+          snapshot: buildForumTopicSnapshot({
+            title: nextTitle,
+            body: nextBody,
+            categoryId: topic.categoryId,
+            categoryName: topic.category.name,
+          }),
+          decision: 'PENDING',
+          submittedAt: now,
+        },
+      });
+      return;
+    }
+
+    // Case C: APPROVED topic — subject to 15-min edit window; significant edits stay in EDIT submission while live stays unchanged.
+    if (topic.createdAt < editDeadline(now)) {
+      throw new AppError(
+        'EDIT_WINDOW_CLOSED',
+        `Düzenleme süresi (${FORUM_LIMITS.editWindowMinutes} dakika) doldu.`,
+        409,
+      );
+    }
+
+    const openEdit = await tx.moderationSubmission.findFirst({
+      where: { topicId: topic.id, decision: 'PENDING', kind: 'EDIT' },
+      orderBy: { revision: 'desc' },
+      select: { id: true, snapshot: true },
+    });
+    const openSnap = openEdit ? parseForumTopicSnapshot(openEdit.snapshot) : null;
+    const nextTitle = input.title ?? openSnap?.title ?? topic.title;
+    const nextBody = input.body ?? openSnap?.body ?? topic.body;
+
+    const significant = isSignificantTopicEdit(
+      { title: topic.title, body: topic.body },
+      { title: nextTitle, body: nextBody },
+    );
+    if (!significant && !openEdit) {
+      await tx.forumTopic.update({
+        where: { id: topic.id },
+        data: { title: nextTitle, body: nextBody, editedAt: now },
+      });
+      return;
+    }
+
+    await tx.moderationSubmission.updateMany({
+      where: { topicId: topic.id, decision: 'PENDING' },
+      data: { decision: 'SUPERSEDED', decidedAt: now },
+    });
+    const revision = await nextTopicSubmissionRevision(tx, topic.id);
+    const submission = await tx.moderationSubmission.create({
+      data: {
+        universityId: actor.universityId,
+        target: 'FORUM_TOPIC',
+        kind: 'EDIT',
+        topicId: topic.id,
+        authorId: actor.userId,
+        revision,
+        snapshot: buildForumTopicSnapshot({
+          title: nextTitle,
+          body: nextBody,
+          categoryId: topic.categoryId,
+          categoryName: topic.category.name,
+        }),
+        decision: 'PENDING',
+        submittedAt: now,
+      },
+      select: { id: true },
+    });
+    const authorNotification = await createNotificationRecord(tx, {
+      userId: actor.userId,
+      type: 'MODERATION',
+      title: 'Düzenlemen incelemeye alındı',
+      body: 'Düzenlemen yönetici onayı bekliyor. Onaylanana kadar konun mevcut haliyle yayında kalır.',
+      href: `/forum/konu/${topic.id}`,
+    });
+    const staffEvents = await prepareStaffModerationNotifications(tx, {
+      universityId: actor.universityId,
+      excludeUserId: actor.userId,
+      title: 'Onay bekleyen forum konusu düzenlemesi',
+      body: `“${nextTitle}” konusundaki düzenleme yönetici onayı bekliyor.`,
+      href: `/yonetim/onay/${submission.id}`,
+    });
+    await appendUserEvents(tx, [
+      { userId: actor.userId, type: 'notification.created', payload: { notification: authorNotification } },
+      ...staffEvents,
+    ]);
+  });
+
+  return getTopic(actor, id.data);
+}
+
+/** Resubmits a REJECTED topic for moderation review. Idempotent when already PENDING. */
+export async function submitTopic(actor: Actor, topicId: string): Promise<ForumTopicDTO> {
+  const id = forumIdSchema.safeParse(topicId);
+  if (!id.success) throw notFound('topic');
+  const now = new Date();
+
+  await db.$transaction(async (tx) => {
+    const locked = await lockForumTopic(tx, id.data);
+    if (!locked) throw notFound('topic');
+    const topic = await tx.forumTopic.findFirst({
+      where: { id: id.data, universityId: actor.universityId },
+      select: {
+        id: true,
+        categoryId: true,
+        authorId: true,
+        title: true,
+        body: true,
+        status: true,
+        moderationStatus: true,
+        category: { select: { name: true } },
+      },
+    });
+    if (!topic) throw notFound('topic');
+    if (topic.authorId !== actor.userId) {
+      throw new AppError('FORBIDDEN', 'Bu konu üzerinde işlem yapamazsın.', 403);
+    }
+    if (topic.moderationStatus === 'PENDING') {
+      return;
+    }
+    if (topic.moderationStatus !== 'REJECTED' || topic.status !== 'OPEN') {
+      throw new AppError('INVALID_STATE', 'Bu konu yeniden onaya gönderilemez.', 409);
+    }
+
+    await tx.forumTopic.update({
+      where: { id: topic.id },
+      data: {
+        moderationStatus: 'PENDING',
+        submittedAt: now,
+        rejectionReason: null,
+      },
+    });
+    await tx.moderationSubmission.updateMany({
+      where: { topicId: topic.id, decision: 'PENDING' },
+      data: { decision: 'SUPERSEDED', decidedAt: now },
+    });
+    const revision = await nextTopicSubmissionRevision(tx, topic.id);
+    const submission = await tx.moderationSubmission.create({
+      data: {
+        universityId: actor.universityId,
+        target: 'FORUM_TOPIC',
+        kind: 'INITIAL',
+        topicId: topic.id,
+        authorId: actor.userId,
+        revision,
+        snapshot: buildForumTopicSnapshot({
+          title: topic.title,
+          body: topic.body,
+          categoryId: topic.categoryId,
+          categoryName: topic.category.name,
+        }),
+        decision: 'PENDING',
+        submittedAt: now,
+      },
+      select: { id: true },
+    });
+    const authorNotification = await createNotificationRecord(tx, {
+      userId: actor.userId,
+      type: 'MODERATION',
+      title: 'Konun incelemeye alındı',
+      body: 'Konun incelemeye alındı. Yönetici onayından sonra yayınlanacak.',
+      href: `/forum/konu/${topic.id}`,
+    });
+    const staffEvents = await prepareStaffModerationNotifications(tx, {
+      universityId: actor.universityId,
+      excludeUserId: actor.userId,
+      title: 'Onay bekleyen yeni forum konusu',
+      body: `“${topic.title}” konusu yönetici onayı bekliyor.`,
+      href: `/yonetim/onay/${submission.id}`,
+    });
+    await appendUserEvents(tx, [
+      { userId: actor.userId, type: 'notification.created', payload: { notification: authorNotification } },
+      ...staffEvents,
+    ]);
+  });
+
   return getTopic(actor, id.data);
 }
 
 export async function deleteTopic(actor: Actor, topicId: string): Promise<{ id: string; status: 'DELETED' }> {
   const id = forumIdSchema.safeParse(topicId);
   if (!id.success) throw notFound('topic');
-  const { count } = await db.forumTopic.updateMany({
-    where: { id: id.data, universityId: actor.universityId, authorId: actor.userId, status: { in: [...READABLE] } },
-    data: { status: 'DELETED', pinned: false },
-  });
-  if (count === 0) {
-    const row = await db.forumTopic.findFirst({
-      where: { id: id.data, universityId: actor.universityId },
-      select: { authorId: true, status: true },
+  const now = new Date();
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.forumTopic.updateMany({
+      where: { id: id.data, universityId: actor.universityId, authorId: actor.userId, status: { in: [...READABLE] } },
+      data: { status: 'DELETED', pinned: false },
     });
-    if (!row) throw notFound('topic');
-    if (row.authorId !== actor.userId) throw new AppError('FORBIDDEN', 'Bu konuyu silemezsin.', 403);
-    if (row.status !== 'DELETED') throw new AppError('INVALID_STATE', 'Bu konu silinemez.', 409);
-  }
+    if (count === 0) {
+      const row = await tx.forumTopic.findFirst({
+        where: { id: id.data, universityId: actor.universityId },
+        select: { authorId: true, status: true },
+      });
+      if (!row) throw notFound('topic');
+      if (row.authorId !== actor.userId) throw new AppError('FORBIDDEN', 'Bu konuyu silemezsin.', 403);
+      if (row.status !== 'DELETED') throw new AppError('INVALID_STATE', 'Bu konu silinemez.', 409);
+      return;
+    }
+    await tx.moderationSubmission.updateMany({
+      where: { topicId: id.data, decision: 'PENDING' },
+      data: { decision: 'WITHDRAWN', decidedAt: now },
+    });
+  });
   return { id: id.data, status: 'DELETED' };
 }
 
@@ -347,6 +661,10 @@ const postsCursor = z.object({ at: cursorDate, id: cursorId });
 export async function listPosts(actor: Viewer, topicId: string, rawInput: ListPostsQueryInput = {}): Promise<ForumPostPageDTO> {
   const input = listPostsQuerySchema.parse(rawInput);
   const [topic, viewer] = await Promise.all([loadTopicRow(actor, topicId), forumViewer(actor)]);
+  // Unapproved topics are invisible to non-author/non-moderators.
+  if (topic.moderationStatus !== 'APPROVED' && !viewer.moderator && topic.authorId !== actor.userId) {
+    throw notFound('topic');
+  }
   // Hidden topics are a placeholder for members; their replies are not served.
   if (topic.status === 'HIDDEN' && !viewer.moderator) throw notFound('topic');
 
@@ -389,6 +707,7 @@ export async function createPost(actor: Actor, topicId: string, rawInput: Create
       where: {
         id: id.data,
         universityId: actor.universityId,
+        moderationStatus: 'APPROVED',
         status: moderator ? { in: [...READABLE] } : 'OPEN',
       },
       data: { postCount: { increment: 1 }, lastPostAt: new Date() },
@@ -396,9 +715,11 @@ export async function createPost(actor: Actor, topicId: string, rawInput: Create
     if (count === 0) {
       const topic = await tx.forumTopic.findFirst({
         where: { id: id.data, universityId: actor.universityId },
-        select: { status: true },
+        select: { status: true, moderationStatus: true },
       });
-      if (!topic || (topic.status === 'HIDDEN' && !moderator)) throw notFound('topic');
+      if (!topic || topic.moderationStatus !== 'APPROVED' || (topic.status === 'HIDDEN' && !moderator)) {
+        throw notFound('topic');
+      }
       if (topic.status === 'LOCKED') throw new AppError('TOPIC_LOCKED', 'Bu konu kilitli; yanıt yazılamıyor.', 409);
       throw new AppError('TOPIC_UNAVAILABLE', 'Bu konuya yanıt yazılamıyor.', 409);
     }
@@ -436,16 +757,17 @@ export async function updatePost(actor: Actor, postId: string, rawInput: UpdateP
       authorId: actor.userId,
       status: 'VISIBLE',
       createdAt: { gte: editDeadline(now) },
-      topic: { universityId: actor.universityId, status: 'OPEN' },
+      topic: { universityId: actor.universityId, moderationStatus: 'APPROVED', status: 'OPEN' },
     },
     data: { body: input.body, editedAt: now },
   });
   if (count === 0) {
     const row = await db.forumPost.findFirst({
       where: { id: id.data, topic: { universityId: actor.universityId } },
-      select: { authorId: true, status: true, createdAt: true, topic: { select: { status: true } } },
+      select: { authorId: true, status: true, createdAt: true, topic: { select: { status: true, moderationStatus: true } } },
     });
-    const state = row ? { ...row, status: row.status === 'VISIBLE' && row.topic.status !== 'OPEN' ? 'CLOSED' : row.status } : null;
+    const topicClosed = row !== null && (row.topic.status !== 'OPEN' || row.topic.moderationStatus !== 'APPROVED');
+    const state = row ? { ...row, status: row.status === 'VISIBLE' && topicClosed ? 'CLOSED' : row.status } : null;
     throw authorWriteError(state, actor, ['VISIBLE']);
   }
   const row = await db.forumPost.findUniqueOrThrow({
@@ -482,9 +804,9 @@ export async function setFollow(actor: Actor, topicId: string, following: boolea
   await enforceRateLimit(RATE_LIMITS.forumFollow, actor.userId);
   const topic = await db.forumTopic.findFirst({
     where: { id: id.data, universityId: actor.universityId },
-    select: { id: true, status: true, authorId: true },
+    select: { id: true, status: true, moderationStatus: true, authorId: true },
   });
-  if (!topic) throw notFound('topic');
+  if (!topic || topic.moderationStatus !== 'APPROVED') throw notFound('topic');
   if (following) {
     if (topic.status !== 'OPEN' && topic.status !== 'LOCKED') {
       throw new AppError('TOPIC_UNAVAILABLE', 'Bu konu takip edilemez.', 409);

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
+import { approveSubmissionViaUi, signInStaff } from './helpers/moderation';
 import { signInSynthetic } from './helpers/session';
 import { assertNoHorizontalOverflow, createTopicViaUi, FORUM_VIEWPORTS } from './helpers/forum';
 
@@ -80,9 +81,12 @@ test.describe('Forum', () => {
     const dialogs: string[] = [];
     const ctxA = await browser.newContext();
     const ctxB = await browser.newContext();
+    const ctxAdmin = await browser.newContext();
     const a = await ctxA.newPage();
     const b = await ctxB.newPage();
-    for (const page of [a, b]) page.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
+    const adminPage = await ctxAdmin.newPage();
+    await signInStaff(ctxAdmin, { displayName: 'Forum Yönetici' });
+    for (const page of [a, b, adminPage]) page.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
 
     const unique = Date.now().toString(36);
     await loginWithOtp(a, { email: makeSyntheticEmail('forum-a'), displayName: 'Forum Yazar' });
@@ -96,6 +100,9 @@ test.describe('Forum', () => {
     await expect(a.locator('.forum-text')).toContainText('<script>window.__xss=1</script>');
     expect(await a.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
 
+    // Admin approves the new topic through /yonetim/onay/forum before B can view or reply.
+    await approveSubmissionViaUi(adminPage, { target: 'FORUM_TOPIC', title });
+
     // B replies.
     await b.goto(`/forum/konu/${topicId}`);
     await b.getByLabel('Yanıtın').fill('Ben de katılıyorum <b>kalın</b>');
@@ -103,9 +110,9 @@ test.describe('Forum', () => {
     await expect(b.locator('.forum-post').filter({ hasText: 'Ben de katılıyorum <b>kalın</b>' })).toBeVisible();
     await expect(b.locator('.forum-post b')).toHaveCount(0);
 
-    // A is notified (FORUM) with a deep link to the reply.
+    // A is notified (FORUM) with a deep link to the reply (names are masked per ADR-013).
     await a.goto('/bildirimler');
-    const note = a.getByText('Forum Yanıtçı konunu yanıtladı').first();
+    const note = a.getByText('F**** Y**** konunu yanıtladı').first();
     await expect(note).toBeVisible({ timeout: 20_000 });
     await note.click();
     await expect(a).toHaveURL(new RegExp(`/forum/konu/${topicId}#yanit-`));
@@ -146,6 +153,7 @@ test.describe('Forum', () => {
     expect(dialogs).toEqual([]);
     await ctxA.close();
     await ctxB.close();
+    await ctxAdmin.close();
   });
   test('a member adds a category from /forum and opens a topic in it; guests see it without a create control', async ({ browser }) => {
     test.setTimeout(120_000);
@@ -190,7 +198,7 @@ test.describe('Forum', () => {
     const title = `İlk konu ${unique}`;
     await m.getByLabel('Başlık').fill(title);
     await m.getByLabel('Konu metni').fill('Bu kategoride açılan ilk konu, gönüllü projeleri için.');
-    await m.getByRole('button', { name: 'Konuyu yayınla' }).click();
+    await m.getByRole('button', { name: 'Onaya gönder' }).click();
     await m.waitForURL(/\/forum\/konu\/[^/]+$/);
     await expect(m.getByRole('heading', { level: 1, name: title })).toBeVisible();
     await expect(m.getByText(name).first()).toBeVisible();

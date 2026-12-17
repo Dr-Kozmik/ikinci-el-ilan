@@ -64,6 +64,7 @@ beforeAll(async () => {
     data: {
       universityId: campus, sellerId: owner.userId, title: 'Lineer Cebir', description: 'Temiz, notsuz kitap.',
       condition: 'GOOD', priceMode: 'FREE', priceKurus: 0, status: 'ACTIVE',
+      moderationStatus: 'APPROVED', publishedAt: new Date(),
       images: { create: { storageKey: `listings/${run}-pending.webp`, order: 0, mimeType: 'image/webp', sizeBytes: 10 } },
     },
     select: { id: true, images: { select: { id: true, moderationStatus: true } } },
@@ -79,6 +80,7 @@ afterAll(async () => {
       await db.listing.updateMany({ where: { universityId: campus }, data: { acceptedOfferId: null } });
       await db.offer.deleteMany({ where: { listing: { universityId: campus } } });
       await db.conversation.deleteMany({ where: { listing: { universityId: campus } } });
+      await db.moderationSubmission.deleteMany({ where: { universityId: campus } });
       await db.listing.deleteMany({ where: { universityId: campus } });
       await db.notification.deleteMany({ where: { userId: { in: userIds } } });
       await db.auditLog.deleteMany({ where: { universityId: campus } }).catch(() => undefined);

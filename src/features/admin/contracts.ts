@@ -5,6 +5,7 @@ import {
   type ReportStatusValue,
   type ReportTargetType,
 } from '@/features/moderation/contracts';
+import type { ContentModerationStatusValue } from './moderation-contracts';
 
 /**
  * Admin panel contracts (Paket C implements, Paket D consumes the deletion-request parts).
@@ -145,6 +146,7 @@ export type AdminListingDTO = {
   id: string;
   title: string;
   status: (typeof ADMIN_LISTING_STATUSES)[number];
+  moderationStatus: ContentModerationStatusValue;
   seller: AdminPersonDTO;
   createdAt: string;
   activeReportCount: number;
@@ -209,9 +211,19 @@ export type AuditLogPageDTO = AdminPageDTO<AuditLogDTO>;
 export type AdminStatsDTO = {
   members: number;
   activeListings: number;
+  pendingListings: number;
+  pendingTopics: number;
   last7Days: { newListings: number; messages: number; offers: number; forumTopics: number; forumPosts: number };
+  last30Days: { approved: number; rejected: number };
   openReports: number;
   inReviewReports: number;
+  openReportsByTarget: {
+    listing: number;
+    forumTopic: number;
+    forumPost: number;
+    conversation: number;
+    user: number;
+  };
   openDeletionRequests: number;
   forumTopics: number;
   forumPosts: number;

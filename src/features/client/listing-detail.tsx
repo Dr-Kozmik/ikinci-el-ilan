@@ -1,18 +1,198 @@
 'use client';
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {ArrowLeft,Heart,MessageCircle,Flag,ShieldCheck,BookOpen,MapPin,HandHeart,Repeat,Check,PackageCheck} from 'lucide-react';
-import {Button,ButtonLink,PageContainer,StatusBadge} from '@/components/ui';
-import {GuestLoginCta} from '@/components/guest-cta';
-import {request} from './api';
-import {avatarInfo} from '@/features/profiles/identity';
-import {useResource,ResourceError} from './resource';
-type RequestStatus='PENDING'|'ACCEPTED'|'REJECTED'|'WITHDRAWN'|'SUPERSEDED'|'CANCELED';
-type Detail={id:string;title:string;description:string;condition:string;priceMode:'FREE'|'SWAP';status:string;courseName?:string;departmentName?:string;sellerName?:string;sellerAvatar?:string;isOwner?:boolean;isFavorite?:boolean;canMessage?:boolean;hasAcceptedOffer?:boolean;
- myRequest?:{offerId:string;conversationId:string;status:RequestStatus}|null;
- requests?:{offerId:string;conversationId:string;requesterName:string;requesterAvatar:string;status:RequestStatus;createdAt:string}[];
- delivery?:{role:'GIVER'|'RECEIVER';conversationId:string;otherName:string;deliveredAt:string|null;receivedAt:string|null}|null;
- images:{id:string;imageUrl:string;order:number;moderationStatus?:'PENDING'|'APPROVED'|'REJECTED'}[]};
+import {
+  AlertCircle,
+  ArrowLeft,
+  BookOpen,
+  Check,
+  Clock,
+  Flag,
+  HandHeart,
+  Heart,
+  MapPin,
+  MessageCircle,
+  PackageCheck,
+  Repeat,
+  ShieldCheck,
+} from 'lucide-react';
+import { Button, ButtonLink, PageContainer, StatusBadge } from '@/components/ui';
+import { GuestLoginCta } from '@/components/guest-cta';
+import type {
+  ContentModerationStatusValue,
+  GuestListingDetailDTO,
+  ListingDetailDTO,
+} from '@/features/listings/contracts';
+import { request } from './api';
+import { avatarInfo } from '@/features/profiles/identity';
+import { useResource, ResourceError } from './resource';
+
+type Detail = GuestListingDetailDTO &
+  Partial<
+    Pick<
+      ListingDetailDTO,
+      | 'isOwner'
+      | 'isFavorite'
+      | 'canMessage'
+      | 'hasAcceptedOffer'
+      | 'myRequest'
+      | 'requests'
+      | 'delivery'
+      | 'moderationStatus'
+      | 'rejectionReason'
+      | 'removalReason'
+      | 'submittedAt'
+      | 'hasPendingEdit'
+      | 'pendingEdit'
+      | 'lastRejectedEditReason'
+    >
+  >;
+
+function primaryListingBadge(status: string, moderationStatus?: ContentModerationStatusValue) {
+  if (moderationStatus === 'REMOVED' || status === 'HIDDEN') {
+    return { label: 'Yayından kaldırıldı', tone: 'negative' as const };
+  }
+  if (moderationStatus === 'PENDING') {
+    return { label: 'İnceleniyor', tone: 'attention' as const };
+  }
+  if (moderationStatus === 'REJECTED') {
+    return { label: 'Reddedildi', tone: 'negative' as const };
+  }
+  if (moderationStatus === 'DRAFT' || status === 'DRAFT') {
+    return { label: 'Taslak', tone: 'neutral' as const };
+  }
+  return null;
+}
+
+function OwnerModerationBanner({ id, detail }: { id: string; detail: Detail }) {
+  const editHref = `/ilan/${encodeURIComponent(id)}/duzenle`;
+
+  if (detail.moderationStatus === 'PENDING') {
+    return (
+      <section
+        aria-label="İlan inceleme durumu"
+        role="status"
+        className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Clock size={18} className="shrink-0" aria-hidden="true" />
+          <StatusBadge label="İnceleniyor" tone="attention" />
+        </div>
+        <p className="mt-2 text-sm">
+          İlanın yönetici incelemesinde. Onaylandıktan sonra kampüsteki diğer öğrencilere görünecek.
+        </p>
+      </section>
+    );
+  }
+
+  if (detail.moderationStatus === 'REJECTED') {
+    return (
+      <section
+        aria-label="İlan ret durumu"
+        role="alert"
+        className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <AlertCircle size={18} className="shrink-0" aria-hidden="true" />
+          <StatusBadge label="Reddedildi" tone="negative" />
+          <span className="font-bold">İlanın reddedildi</span>
+        </div>
+        {detail.rejectionReason && (
+          <p className="mt-2 text-sm break-words">
+            <span className="font-semibold">Gerekçe:</span> {detail.rejectionReason}
+          </p>
+        )}
+        <div className="mt-3">
+          <ButtonLink href={editHref} size="sm">
+            Düzenle ve tekrar gönder
+          </ButtonLink>
+        </div>
+      </section>
+    );
+  }
+
+  if (detail.moderationStatus === 'REMOVED' || detail.status === 'HIDDEN') {
+    return (
+      <section
+        aria-label="İlan kaldırma durumu"
+        role="alert"
+        className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <AlertCircle size={18} className="shrink-0" aria-hidden="true" />
+          <StatusBadge label="Yayından kaldırıldı" tone="negative" />
+          <span className="font-bold">Bu ilan yayından kaldırıldı</span>
+        </div>
+        {detail.removalReason && (
+          <p className="mt-2 text-sm break-words">
+            <span className="font-semibold">Gerekçe:</span> {detail.removalReason}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  if (detail.moderationStatus === 'APPROVED' && detail.hasPendingEdit) {
+    return (
+      <section
+        aria-label="Bekleyen düzenleme durumu"
+        role="status"
+        className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Clock size={18} className="shrink-0" aria-hidden="true" />
+          <StatusBadge label="Bekleyen düzenleme var" tone="attention" />
+        </div>
+        <p className="mt-2 text-sm">
+          Düzenlemen yönetici onayı bekliyor. Onaylanana kadar ilanın mevcut haliyle yayında kalır.
+        </p>
+        {detail.pendingEdit && (
+          <div className="mt-3 rounded-lg border border-amber-200/80 bg-white/80 p-3 text-sm text-[var(--ink)]">
+            <p className="font-semibold text-[var(--forest)]">Önerilen düzenleme özeti</p>
+            <p className="mt-1 font-bold break-words">{detail.pendingEdit.title}</p>
+            <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-[var(--muted)]">
+              {detail.pendingEdit.description}
+            </p>
+          </div>
+        )}
+        <div className="mt-3">
+          <ButtonLink href={editHref} variant="secondary" size="sm">
+            Düzenlemeyi gör / güncelle
+          </ButtonLink>
+        </div>
+      </section>
+    );
+  }
+
+  if (detail.moderationStatus === 'APPROVED' && !detail.hasPendingEdit && detail.lastRejectedEditReason) {
+    return (
+      <section
+        aria-label="Reddedilen düzenleme durumu"
+        role="alert"
+        className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <AlertCircle size={18} className="shrink-0" aria-hidden="true" />
+          <StatusBadge label="Son düzenlemen reddedildi" tone="negative" />
+        </div>
+        <p className="mt-2 text-sm break-words">
+          <span className="font-semibold">Gerekçe:</span> {detail.lastRejectedEditReason}
+        </p>
+        <p className="mt-1 text-sm">
+          İlanın önceki haliyle yayında kalmaya devam ediyor.
+        </p>
+        <div className="mt-3">
+          <ButtonLink href={editHref} variant="secondary" size="sm">
+            Düzenle ve tekrar gönder
+          </ButtonLink>
+        </div>
+      </section>
+    );
+  }
+
+  return null;
+}
+
 function Avatar({value,size='md'}:{value?:string;size?:'sm'|'md'}){const a=avatarInfo(value);return <span role="img" aria-label={`${a.label} avatarı`} className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[#eaf3cc] ${size==='sm'?'h-9 w-9 text-lg':'h-12 w-12 text-2xl'}`}>{a.emoji}</span>;}
 export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'member'|'guest'}){
  const guest=viewerKind==='guest';
@@ -34,28 +214,57 @@ export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'m
           <div role="status" className="mt-6 h-96 animate-pulse rounded-xl bg-[var(--surface)]" />
         ) : (
           <>
+            {!guest && d.isOwner && (
+              <OwnerModerationBanner id={id} detail={d} />
+            )}
             <div className="mt-6 grid gap-8 lg:grid-cols-[1.2fr_1fr]">
               <div>
                 <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[var(--surface)]">
-                  {d.images[selected] ? (
-                    // The browser requests private image URLs with the viewer's session.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={d.images[selected].imageUrl}
-                      alt={d.title}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-4 text-[var(--muted)]">
-                      <BookOpen size={64} />
-                      <span>Henüz fotoğraf eklenmedi</span>
-                    </div>
-                  )}
-                  <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-                    <StatusBadge status={d.status} />
-                    {d.images[selected]?.moderationStatus === 'PENDING' && <StatusBadge label="Fotoğraf onay bekliyor" tone="attention" />}
-                    {d.images[selected]?.moderationStatus === 'REJECTED' && <StatusBadge label="Fotoğraf reddedildi" tone="negative" />}
-                  </div>
+                  {(() => {
+                    const currentImage = d.images[selected] ?? d.images[0];
+                    const moderationBadge = primaryListingBadge(d.status, d.moderationStatus);
+                    return (
+                      <>
+                        {currentImage ? (
+                          // The browser requests private image URLs with the viewer's session.
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={currentImage.imageUrl}
+                            alt={d.title || 'İlan fotoğrafı'}
+                            className={`h-full w-full object-cover ${
+                              currentImage.revisionState === 'PROPOSED_DELETE' ? 'opacity-50' : ''
+                            }`}
+                          />
+                        ) : (
+                          <div className="flex h-full flex-col items-center justify-center gap-4 text-[var(--muted)]">
+                            <BookOpen size={64} />
+                            <span>Henüz fotoğraf eklenmedi</span>
+                          </div>
+                        )}
+                        <div className="absolute left-4 top-4 flex flex-wrap gap-2">
+                          {moderationBadge ? (
+                            <StatusBadge label={moderationBadge.label} tone={moderationBadge.tone} />
+                          ) : (
+                            <StatusBadge status={d.status} />
+                          )}
+                          {!guest && d.isOwner && currentImage?.revisionState === 'PROPOSED' ? (
+                            <StatusBadge label="Düzenleme fotoğrafı · onay bekliyor" tone="attention" />
+                          ) : !guest && d.isOwner && currentImage?.revisionState === 'PROPOSED_DELETE' ? (
+                            <StatusBadge label="Kaldırılacak · onay bekliyor" tone="negative" />
+                          ) : (
+                            <>
+                              {currentImage?.moderationStatus === 'PENDING' && (
+                                <StatusBadge label="Fotoğraf onay bekliyor" tone="attention" />
+                              )}
+                              {currentImage?.moderationStatus === 'REJECTED' && (
+                                <StatusBadge label="Fotoğraf reddedildi" tone="negative" />
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
                 {d.images.length > 1 && (
                   <div className="mt-3 flex gap-3 overflow-auto">
@@ -118,18 +327,26 @@ export function ListingDetail({id,viewerKind='member'}:{id:string;viewerKind?:'m
                     </GuestLoginCta>
                   ) : d.isOwner ? (
                     <>
-                      {['DRAFT', 'ACTIVE'].includes(d.status) && <ButtonLink href={`/ilan/${id}/duzenle`}>İlanı düzenle</ButtonLink>}
-                      {d.status === 'ACTIVE' && d.hasAcceptedOffer && (
+                      {['DRAFT', 'ACTIVE'].includes(d.status) &&
+                        d.moderationStatus !== 'REMOVED' && (
+                          <ButtonLink href={`/ilan/${encodeURIComponent(id)}/duzenle`}>
+                            {d.moderationStatus === 'REJECTED'
+                              ? 'Düzenle ve tekrar gönder'
+                              : 'İlanı düzenle'}
+                          </ButtonLink>
+                        )}
+                      {d.moderationStatus === 'APPROVED' && d.status === 'ACTIVE' && d.hasAcceptedOffer && (
                         <Button disabled={busy} onClick={() => stateAction('RESERVE')}>
                           Kitabı ayır
                         </Button>
                       )}
-                      {(d.status === 'RESERVED' || (d.status === 'ACTIVE' && d.hasAcceptedOffer)) && (
-                        <Button variant="secondary" disabled={busy} onClick={() => stateAction('REOPEN')}>
-                          Anlaşmayı iptal et / yeniden aç
-                        </Button>
-                      )}
-                      {['ACTIVE', 'DRAFT'].includes(d.status) && !d.hasAcceptedOffer && (
+                      {d.moderationStatus === 'APPROVED' &&
+                        (d.status === 'RESERVED' || (d.status === 'ACTIVE' && d.hasAcceptedOffer)) && (
+                          <Button variant="secondary" disabled={busy} onClick={() => stateAction('REOPEN')}>
+                            Anlaşmayı iptal et / yeniden aç
+                          </Button>
+                        )}
+                      {d.moderationStatus === 'APPROVED' && d.status === 'ACTIVE' && !d.hasAcceptedOffer && (
                         <Button variant="ghost" disabled={busy} onClick={() => stateAction('ARCHIVE')}>
                           Arşivle
                         </Button>

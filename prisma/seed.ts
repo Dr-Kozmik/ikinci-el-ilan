@@ -162,6 +162,9 @@ try {
           priceMode: item.priceMode,
           priceKurus: item.priceKurus,
           status: 'ACTIVE',
+          moderationStatus: 'APPROVED',
+          publishedAt: new Date(),
+          submittedAt: new Date(),
         },
         update: { sellerId },
         select: {

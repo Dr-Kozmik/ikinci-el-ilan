@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { LoginRequired } from '@/components/login-required';
 import { notFound, redirect } from 'next/navigation';
 import { PublicProfileView, type PublicProfileDTO } from '@/features/client/profile';
+import { publicListingListWhere } from '@/features/listings/access';
 import { marketplaceIdSchema } from '@/features/listings/contracts';
 import { listingCardSelect, toListingCard } from '@/features/listings/dto';
 import { notBannedUserWhere } from '@/features/auth/ban';
@@ -64,11 +65,10 @@ export default async function PublicProfilePage({
   const [listingRows, blockRow] = await Promise.all([
     db.listing.findMany({
       where: {
-        universityId: actor.universityId,
+        ...publicListingListWhere(actor.universityId),
         sellerId: target.userId,
-        status: 'ACTIVE',
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
       take: 24,
       select: listingCardSelect(actor),
     }),

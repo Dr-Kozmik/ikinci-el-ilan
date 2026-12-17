@@ -4,16 +4,16 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  AlertCircle,
   Archive,
   BookOpen,
   Check,
   CheckCircle2,
-  Clock,
   Pencil,
   Plus,
   RotateCcw,
+  Send,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import {
   AsyncState,
@@ -23,19 +23,21 @@ import {
   EmptyState,
   PageContainer,
   StatusBadge,
+  type StatusTone,
 } from '@/components/ui';
-import type { ListingCardDTO, ListingStatus } from '@/components/listing-card';
+import type {
+  ListingCardDTO,
+  OwnListingCountsDTO,
+  OwnListingPageDTO,
+  OwnListingTab,
+} from '@/features/listings/contracts';
 import { ClientError, request } from './api';
 import { useResource } from './resource';
 
-type OwnListingsResponse = {
-  items: ListingCardDTO[];
-  nextCursor: string | null;
-};
+type TabValue = '' | OwnListingTab;
+type StateAction = 'REOPEN' | 'ARCHIVE';
 
-type StateAction = 'RESERVE' | 'SOLD' | 'REOPEN' | 'ARCHIVE';
-
-const TABS: { value: '' | ListingStatus; label: string; emptyTitle: string; emptyDescription: string }[] = [
+const TABS: { value: TabValue; label: string; emptyTitle: string; emptyDescription: string }[] = [
   {
     value: '',
     label: 'Tümü',
@@ -43,49 +45,122 @@ const TABS: { value: '' | ListingStatus; label: string; emptyTitle: string; empt
     emptyDescription: 'Bir fotoğrafla başla, kitabına kampüste yeni bir sahip bul.',
   },
   {
-    value: 'DRAFT',
-    label: 'Taslak',
+    value: 'drafts',
+    label: 'Taslaklar',
     emptyTitle: 'Taslak ilanın yok',
-    emptyDescription: 'Yarım bıraktığın veya yayınlamadan kaydettiğin ilanlar burada görünür.',
+    emptyDescription: 'Yarım bıraktığın veya henüz onaya göndermediğin ilanlar burada görünür.',
   },
   {
-    value: 'ACTIVE',
-    label: 'Yayında',
+    value: 'pending',
+    label: 'Onay bekleyenler',
+    emptyTitle: 'Onay bekleyen ilanın yok',
+    emptyDescription: 'Onaya gönderdiğin ilanlar yönetici incelemesi bitene kadar burada listelenir.',
+  },
+  {
+    value: 'rejected',
+    label: 'Reddedilenler',
+    emptyTitle: 'Reddedilen ilanın yok',
+    emptyDescription: 'Düzenleme gerektiren veya reddedilen ilanlar gerekçesiyle birlikte burada görünür.',
+  },
+  {
+    value: 'live',
+    label: 'Yayındakiler',
     emptyTitle: 'Yayında ilanın yok',
-    emptyDescription: 'Kampüsteki arkadaşlarının görebileceği yeni bir kitap ilanı ekleyebilirsin.',
+    emptyDescription: 'Yönetici tarafından onaylanan aktif ilanların burada yer alır.',
   },
   {
-    value: 'RESERVED',
-    label: 'Ayrıldı',
-    emptyTitle: 'Ayrılmış ilanın yok',
+    value: 'in_delivery',
+    label: 'Teslim sürecinde',
+    emptyTitle: 'Teslim sürecinde ilanın yok',
     emptyDescription: 'Bir talebi kabul edip ayırdığın kitaplar bu sekmede yer alır.',
   },
   {
-    value: 'SOLD',
-    label: 'Teslim edildi',
-    emptyTitle: 'Teslim edilmiş ilanın yok',
-    emptyDescription: 'İki tarafın da onayladığı teslimler burada listelenir.',
+    value: 'done',
+    label: 'Tamamlananlar',
+    emptyTitle: 'Tamamlanan ilanın yok',
+    emptyDescription: 'Teslimi tamamlanan veya arşivlediğin ilanlar burada listelenir.',
   },
   {
-    value: 'ARCHIVED',
-    label: 'Arşivlendi',
-    emptyTitle: 'Arşivlenmiş ilanın yok',
-    emptyDescription: 'Yayından kaldırdığın ilanları bu sekmeden takip edebilirsin.',
+    value: 'removed',
+    label: 'Kaldırılanlar',
+    emptyTitle: 'Kaldırılan ilanın yok',
+    emptyDescription: 'Moderasyon tarafından yayından kaldırılan ilanlar gerekçesiyle burada görünür.',
   },
 ];
 
-const VALID_TAB_STATUSES = new Set<string>(TABS.map((tab) => tab.value));
+const VALID_TABS = new Set<string>(TABS.map((tab) => tab.value));
+
+const LEGACY_STATUS_TO_TAB: Record<string, TabValue> = {
+  DRAFT: 'drafts',
+  ACTIVE: 'live',
+  RESERVED: 'in_delivery',
+  SOLD: 'done',
+  ARCHIVED: 'done',
+  HIDDEN: 'removed',
+};
+
+const trDateFormatter = new Intl.DateTimeFormat('tr-TR', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Istanbul',
+});
+
+function formatTrDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return trDateFormatter.format(parsed);
+}
 
 function formatModeLabel(priceMode: string): string {
   return priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız';
 }
 
+function tabCount(counts: OwnListingCountsDTO | undefined, value: TabValue): number | null {
+  if (!counts) return null;
+  if (value === '') {
+    return (
+      counts.drafts +
+      counts.pending +
+      counts.rejected +
+      counts.live +
+      counts.in_delivery +
+      counts.done +
+      counts.removed
+    );
+  }
+  return counts[value];
+}
+
+function resolveCardStatus(item: ListingCardDTO): { label: string; tone: StatusTone } {
+  if (item.moderationStatus === 'REMOVED' || item.status === 'HIDDEN') {
+    return { label: 'Yayından kaldırıldı', tone: 'negative' };
+  }
+  if (item.moderationStatus === 'DRAFT' || (!item.moderationStatus && item.status === 'DRAFT')) {
+    return { label: 'Taslak', tone: 'neutral' };
+  }
+  if (item.moderationStatus === 'PENDING') {
+    return { label: 'İnceleniyor', tone: 'attention' };
+  }
+  if (item.moderationStatus === 'REJECTED') {
+    return { label: 'Reddedildi', tone: 'negative' };
+  }
+  switch (item.status) {
+    case 'ACTIVE':
+      return { label: 'Yayında', tone: 'positive' };
+    case 'RESERVED':
+      return { label: 'Teslim sürecinde', tone: 'attention' };
+    case 'SOLD':
+      return { label: 'Tamamlandı', tone: 'neutral' };
+    case 'ARCHIVED':
+      return { label: 'Arşivlendi', tone: 'neutral' };
+    default:
+      return { label: 'Taslak', tone: 'neutral' };
+  }
+}
+
 function actionSuccessMessage(action: StateAction): string {
   switch (action) {
-    case 'RESERVE':
-      return 'İlan rezerve edildi.';
-    case 'SOLD':
-      return 'Teslim tamamlandı.';
     case 'REOPEN':
       return 'İlan yeniden yayına açıldı.';
     case 'ARCHIVE':
@@ -96,15 +171,20 @@ function actionSuccessMessage(action: StateAction): string {
 export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim' | '/profil/ilanlarim' }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const rawTab = searchParams.get('tab') ?? '';
   const rawStatus = searchParams.get('status') ?? '';
-  const activeStatus = VALID_TAB_STATUSES.has(rawStatus) ? (rawStatus as '' | ListingStatus) : '';
-  const activeTab = TABS.find((tab) => tab.value === activeStatus) ?? TABS[0];
+  const activeTabValue: TabValue = VALID_TABS.has(rawTab)
+    ? (rawTab as TabValue)
+    : (LEGACY_STATUS_TO_TAB[rawStatus] ?? '');
+  const activeTab = TABS.find((tab) => tab.value === activeTabValue) ?? TABS[0];
 
-  const queryUrl = activeStatus ? `/api/me/listings?status=${encodeURIComponent(activeStatus)}` : '/api/me/listings';
-  const { data, error, loading, refresh } = useResource<OwnListingsResponse>(queryUrl);
+  const queryUrl = activeTabValue
+    ? `/api/me/listings?tab=${encodeURIComponent(activeTabValue)}`
+    : '/api/me/listings';
+  const { data, error, loading, refresh } = useResource<OwnListingPageDTO>(queryUrl);
 
   const [pagination, setPagination] = useState<{
-    base: OwnListingsResponse | null;
+    base: OwnListingPageDTO | null;
     extraItems: ListingCardDTO[];
     nextCursor: string | null;
   }>({ base: null, extraItems: [], nextCursor: null });
@@ -150,16 +230,16 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
     }
   }
 
-  async function publishDraft(listingId: string) {
+  async function submitDraft(listingId: string) {
     setBusyId(listingId);
     setActionError('');
     setNotice('');
     try {
-      await request(`/api/listings/${encodeURIComponent(listingId)}/publish`, {
+      await request(`/api/listings/${encodeURIComponent(listingId)}/submit`, {
         method: 'POST',
         body: '{}',
       });
-      setNotice('Taslak ilan yayına alındı.');
+      setNotice('İlanın incelemeye alındı. Yönetici onayından sonra yayınlanacak.');
       await refresh();
     } catch (failure) {
       if (failure instanceof ClientError && failure.status === 401) {
@@ -169,7 +249,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
       setActionError(
         failure instanceof ClientError
           ? `${failure.message} Eksik alanları düzenle sayfasından tamamlayabilirsin.`
-          : 'Taslak yayınlanamadı.',
+          : 'İlan onaya gönderilemedi.',
       );
     } finally {
       setBusyId(null);
@@ -204,9 +284,9 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
     setActionError('');
     try {
       const params = new URLSearchParams();
-      if (activeStatus) params.set('status', activeStatus);
+      if (activeTabValue) params.set('tab', activeTabValue);
       params.set('cursor', nextCursor);
-      const nextPage = await request<OwnListingsResponse>(`/api/me/listings?${params.toString()}`);
+      const nextPage = await request<OwnListingPageDTO>(`/api/me/listings?${params.toString()}`);
       setPagination({
         base: data,
         extraItems: [...extraItems, ...nextPage.items],
@@ -228,7 +308,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight md:text-4xl">İlanlarım</h1>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            Talipleri gör, birini seç, kitabı ayır; teslim iki taraf da onaylayınca tamamlanır.
+            İlanlarını onaya gönder, inceleme durumunu takip et, talipleri gör ve teslim sürecini yönet.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -244,20 +324,30 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
 
       <nav aria-label="İlan durum sekmeleri" className="mb-6 flex flex-wrap gap-2">
         {TABS.map((tab) => {
-          const isCurrent = tab.value === activeStatus;
-          const href = tab.value ? `${basePath}?status=${tab.value}` : basePath;
+          const isCurrent = tab.value === activeTabValue;
+          const href = tab.value ? `${basePath}?tab=${tab.value}` : basePath;
+          const count = tabCount(data?.counts, tab.value);
           return (
             <Link
               key={tab.value || 'ALL'}
               href={href}
               aria-current={isCurrent ? 'page' : undefined}
-              className={`inline-flex min-h-[44px] items-center rounded-lg border px-4 py-2 text-sm font-bold transition-colors ${
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-bold transition-colors ${
                 isCurrent
                   ? 'border-[var(--forest)] bg-[var(--forest)] text-white'
                   : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#a6beb3] hover:bg-[var(--forest-light)]'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {count !== null && (
+                <span
+                  className={`inline-flex min-w-[22px] items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold ${
+                    isCurrent ? 'bg-white/20 text-white' : 'bg-white text-[var(--forest)]'
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
             </Link>
           );
         })}
@@ -273,7 +363,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
           role="status"
           className="mb-5 flex items-center gap-2 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
         >
-          <Check size={18} aria-hidden="true" />
+          <Check size={18} className="shrink-0" aria-hidden="true" />
           {notice}
         </p>
       )}
@@ -326,7 +416,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                 <Plus size={18} aria-hidden="true" />
                 İlan oluştur
               </ButtonLink>
-              {activeStatus && (
+              {activeTabValue && (
                 <ButtonLink href={basePath} variant="secondary">
                   Tüm ilanları gör
                 </ButtonLink>
@@ -341,12 +431,21 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
           {items.map((item) => {
             const isBusy = busyId === item.id;
             const isConfirmingDelete = confirmDeleteId === item.id;
+            const statusBadge = resolveCardStatus(item);
+            const submittedLabel = formatTrDate(item.submittedAt);
+            const publishedLabel = formatTrDate(item.publishedAt);
+
+            const isRemoved = item.moderationStatus === 'REMOVED' || item.status === 'HIDDEN';
+            const isDraft = !isRemoved && (item.moderationStatus === 'DRAFT' || (!item.moderationStatus && item.status === 'DRAFT'));
+            const isPending = !isRemoved && item.moderationStatus === 'PENDING';
+            const isRejected = !isRemoved && item.moderationStatus === 'REJECTED';
+            const isApproved = !isRemoved && item.moderationStatus === 'APPROVED';
 
             return (
               <Card key={item.id} className="grid gap-4 sm:grid-cols-[176px_minmax(0,1fr)]">
                 <Link
                   href={`/ilan/${encodeURIComponent(item.id)}`}
-                  className="block overflow-hidden rounded-lg bg-[var(--forest-light)] aspect-[4/3]"
+                  className="block aspect-[4/3] overflow-hidden rounded-lg bg-[var(--forest-light)]"
                 >
                   {item.imageUrl ? (
                     // Private image URLs rely on the authenticated browser session.
@@ -368,48 +467,89 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                 <div className="flex min-w-0 flex-col justify-between gap-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge status={item.status} />
+                      <StatusBadge label={statusBadge.label} tone={statusBadge.tone} />
                       <StatusBadge status={item.condition} />
+                      {item.hasPendingEdit && (
+                        <StatusBadge label="Düzenleme onay bekliyor" tone="attention" />
+                      )}
                     </div>
+
                     <h2 className="mt-2 break-words text-lg font-extrabold tracking-tight">
-                      <Link
-                        href={`/ilan/${encodeURIComponent(item.id)}`}
-                        className="hover:underline"
-                      >
+                      <Link href={`/ilan/${encodeURIComponent(item.id)}`} className="hover:underline">
                         {item.title || 'İsimsiz taslak'}
                       </Link>
                     </h2>
+
                     <p className="mt-1 text-xl font-extrabold text-[var(--forest-deep)]">
                       {formatModeLabel(item.priceMode)}
                     </p>
+
                     {(item.courseName || item.departmentName) && (
                       <p className="mt-1 break-words text-xs text-[var(--muted)]">
                         {[item.courseName, item.departmentName].filter(Boolean).join(' · ')}
                       </p>
                     )}
+
+                    {(submittedLabel || publishedLabel) && (
+                      <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
+                        {submittedLabel && <span>Gönderim: {submittedLabel}</span>}
+                        {publishedLabel && <span>Yayın: {publishedLabel}</span>}
+                      </p>
+                    )}
+
+                    {isRejected && item.rejectionReason && (
+                      <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-900">
+                        <p className="flex items-start gap-2 break-words">
+                          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            <span className="font-semibold">Red gerekçesi:</span> {item.rejectionReason}
+                          </span>
+                        </p>
+                      </div>
+                    )}
+
+                    {isRemoved && item.removalReason && (
+                      <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-900">
+                        <p className="flex items-start gap-2 break-words">
+                          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            <span className="font-semibold">Kaldırma gerekçesi:</span> {item.removalReason}
+                          </span>
+                        </p>
+                      </div>
+                    )}
+
+                    {isApproved && !item.hasPendingEdit && item.lastRejectedEditReason && (
+                      <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-900">
+                        <p className="flex items-start gap-2 break-words">
+                          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            <span className="font-semibold">Reddedilen düzenleme gerekçesi:</span>{' '}
+                            {item.lastRejectedEditReason}
+                          </span>
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
-                    {(item.status === 'DRAFT' || item.status === 'ACTIVE') && (
-                      <ButtonLink
-                        href={`/ilan/${encodeURIComponent(item.id)}/duzenle`}
-                        variant="secondary"
-                        size="sm"
-                      >
-                        <Pencil size={16} aria-hidden="true" />
-                        Düzenle
-                      </ButtonLink>
-                    )}
-
-                    {item.status === 'DRAFT' && (
+                    {isDraft && (
                       <>
+                        <ButtonLink
+                          href={`/ilan/${encodeURIComponent(item.id)}/duzenle`}
+                          variant="secondary"
+                          size="sm"
+                        >
+                          <Pencil size={16} aria-hidden="true" />
+                          Düzenle
+                        </ButtonLink>
                         <Button
                           size="sm"
                           disabled={isBusy}
-                          onClick={() => void publishDraft(item.id)}
+                          onClick={() => void submitDraft(item.id)}
                         >
-                          <Upload size={16} aria-hidden="true" />
-                          {isBusy ? 'Yayınlanıyor…' : 'Yayınla'}
+                          <Send size={16} aria-hidden="true" />
+                          {isBusy ? 'Gönderiliyor…' : 'Onaya gönder'}
                         </Button>
                         {isConfirmingDelete ? (
                           <div className="flex flex-wrap items-center gap-2">
@@ -444,16 +584,55 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                       </>
                     )}
 
-                    {item.status === 'ACTIVE' && (
+                    {isPending && (
                       <>
-                        <Button
+                        <ButtonLink
+                          href={`/ilan/${encodeURIComponent(item.id)}/duzenle`}
+                          variant="secondary"
                           size="sm"
-                          disabled={isBusy}
-                          onClick={() => void runStateAction(item.id, 'RESERVE')}
                         >
-                          <Clock size={16} aria-hidden="true" />
-                          Rezerve et
-                        </Button>
+                          <Pencil size={16} aria-hidden="true" />
+                          Düzenle
+                        </ButtonLink>
+                        <ButtonLink
+                          href={`/ilan/${encodeURIComponent(item.id)}`}
+                          variant="ghost"
+                          size="sm"
+                        >
+                          İlanı görüntüle
+                        </ButtonLink>
+                      </>
+                    )}
+
+                    {isRejected && (
+                      <>
+                        <ButtonLink
+                          href={`/ilan/${encodeURIComponent(item.id)}/duzenle`}
+                          size="sm"
+                        >
+                          <Pencil size={16} aria-hidden="true" />
+                          Düzenle ve tekrar gönder
+                        </ButtonLink>
+                        <ButtonLink
+                          href={`/ilan/${encodeURIComponent(item.id)}`}
+                          variant="ghost"
+                          size="sm"
+                        >
+                          İlanı görüntüle
+                        </ButtonLink>
+                      </>
+                    )}
+
+                    {isApproved && item.status === 'ACTIVE' && (
+                      <>
+                        <ButtonLink
+                          href={`/ilan/${encodeURIComponent(item.id)}/duzenle`}
+                          variant="secondary"
+                          size="sm"
+                        >
+                          <Pencil size={16} aria-hidden="true" />
+                          Düzenle
+                        </ButtonLink>
                         <ButtonLink
                           href={`/ilan/${encodeURIComponent(item.id)}`}
                           variant="secondary"
@@ -474,7 +653,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                       </>
                     )}
 
-                    {item.status === 'RESERVED' && (
+                    {isApproved && item.status === 'RESERVED' && (
                       <>
                         <ButtonLink href={`/ilan/${encodeURIComponent(item.id)}`} size="sm">
                           <CheckCircle2 size={16} aria-hidden="true" />
@@ -492,7 +671,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                       </>
                     )}
 
-                    {(item.status === 'SOLD' || item.status === 'ARCHIVED' || item.status === 'HIDDEN') && (
+                    {((isApproved && (item.status === 'SOLD' || item.status === 'ARCHIVED')) || isRemoved) && (
                       <ButtonLink
                         href={`/ilan/${encodeURIComponent(item.id)}`}
                         variant="secondary"

@@ -12,7 +12,10 @@ import {
   GraduationCap,
   ListChecks,
   LogOut,
+  MessageSquare,
+  Pencil,
   Plus,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -27,9 +30,11 @@ import {
   Input,
   PageContainer,
   StatusBadge,
+  type StatusTone,
 } from '@/components/ui';
 import { ListingGrid, type ListingCardDTO } from '@/components/listing-card';
 import { password as passwordPolicy } from '@/features/auth/policy';
+import type { ForumTopicDTO, ForumTopicSummaryDTO } from '@/features/forum/contracts';
 import { profileInput } from '@/features/profiles/contracts';
 import { maskDisplayName, type AvatarKey } from '@/features/profiles/identity';
 import { ProfilePhotoEditor } from './profile-photo';
@@ -210,13 +215,32 @@ export function ProfileOnboardingForm({
   );
 }
 
+function topicModerationBadge(topic: ForumTopicSummaryDTO): { label: string; tone: StatusTone } {
+  if (topic.moderationStatus === 'PENDING') return { label: 'İnceleniyor', tone: 'attention' };
+  if (topic.moderationStatus === 'REJECTED') return { label: 'Reddedildi', tone: 'negative' };
+  if (topic.moderationStatus === 'REMOVED' || topic.status === 'HIDDEN') {
+    return { label: 'Yayından kaldırıldı', tone: 'negative' };
+  }
+  return { label: 'Yayında', tone: 'positive' };
+}
+
+function formatTopicDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('tr-TR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export function ProfileWorkspace({
   initialProfile,
+  initialTopics = [],
   departments,
   userId,
   isModerator = false,
 }: {
   initialProfile: ProfileDTO | null;
+  initialTopics?: ForumTopicSummaryDTO[];
   departments: DepartmentOption[];
   userId: string;
   isModerator?: boolean;
@@ -224,6 +248,10 @@ export function ProfileWorkspace({
   const router = useRouter();
   const departmentSelectId = useId();
   const [profile, setProfile] = useState<ProfileDTO | null>(initialProfile);
+  const [topics, setTopics] = useState<ForumTopicSummaryDTO[]>(initialTopics);
+  const [resubmittingTopicId, setResubmittingTopicId] = useState<string | null>(null);
+  const [topicError, setTopicError] = useState('');
+  const [topicNotice, setTopicNotice] = useState('');
   const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? '');
   const [avatar, setAvatar] = useState<AvatarKey>(initialProfile?.avatar ?? 'CAT');
   const [departmentId, setDepartmentId] = useState(initialProfile?.departmentId ?? '');
@@ -277,6 +305,42 @@ export function ProfileWorkspace({
     }
   }
 
+  async function handleResubmitTopic(topicId: string) {
+    setResubmittingTopicId(topicId);
+    setTopicError('');
+    setTopicNotice('');
+    try {
+      const updated = await request<ForumTopicDTO>(
+        `/api/forum/topics/${encodeURIComponent(topicId)}/submit`,
+        { method: 'POST' },
+      );
+      setTopics((prev) =>
+        prev.map((item) =>
+          item.id === topicId
+            ? {
+                ...item,
+                moderationStatus: 'PENDING',
+                rejectionReason: null,
+                submittedAt: updated.submittedAt ?? new Date().toISOString(),
+              }
+            : item,
+        ),
+      );
+      setTopicNotice('Konun yeniden incelemeye gönderildi.');
+      router.refresh();
+    } catch (failure) {
+      if (failure instanceof ClientError && failure.status === 401) {
+        router.replace('/giris?next=' + encodeURIComponent('/profil'));
+        return;
+      }
+      setTopicError(
+        failure instanceof ClientError ? failure.message : 'Konu yeniden gönderilemedi. Tekrar dene.',
+      );
+    } finally {
+      setResubmittingTopicId(null);
+    }
+  }
+
   async function handleSignOut() {
     setSigningOut(true);
     setError('');
@@ -300,7 +364,7 @@ export function ProfileWorkspace({
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Kampüs profilini oluştur</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
-              İlan yayınlamak ve kampüs içi mesajlaşmak için profilini oluştur. Adın gizli kalır, bir avatar seçersin.
+              İlan paylaşmak ve kampüs içi mesajlaşmak için profilini oluştur. Adın gizli kalır, bir avatar seçersin.
             </p>
           </div>
           <ProfileOnboardingForm
@@ -450,81 +514,209 @@ export function ProfileWorkspace({
           </Card>
         </div>
 
-        <section aria-labelledby="profil-ilanlarim-baslik" className="grid content-start gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 id="profil-ilanlarim-baslik" className="text-2xl font-extrabold tracking-tight">
-                Son ilanlarım
-              </h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                Taslak, yayında, ayrılmış veya satılmış ilanlarını yönet.
-              </p>
-            </div>
-            <Link
-              href="/profil/ilanlarim"
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--forest)] hover:underline"
-            >
-              Tüm ilanları yönet
-              <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-          </div>
-
-          {listingsResource.error ? (
-            <AsyncState
-              status={listingsResource.error.status === 0 ? 'offline' : 'error'}
-              title={
-                listingsResource.error.status === 401
-                  ? 'Giriş yapman gerekiyor'
-                  : 'İlanların yüklenemedi'
-              }
-              description={listingsResource.error.message}
-              action={
-                listingsResource.error.status === 401 ? (
-                  <ButtonLink href="/giris?next=%2Fprofil">Giriş yap</ButtonLink>
-                ) : (
-                  <Button variant="secondary" onClick={() => void listingsResource.refresh()}>
-                    Tekrar dene
-                  </Button>
-                )
-              }
-            />
-          ) : listingsResource.loading ? (
-            <div role="status" className="grid grid-cols-2 gap-4">
-              {[1, 2].map((item) => (
-                <div key={item} className="campus-route-skeleton__card">
-                  <div className="campus-skeleton campus-route-skeleton__image" />
-                  <div className="campus-skeleton campus-route-skeleton__line" />
-                  <div className="campus-skeleton campus-route-skeleton__line campus-route-skeleton__line--short" />
-                </div>
-              ))}
-              <span className="sr-only">İlanların yükleniyor…</span>
-            </div>
-          ) : listingsResource.data?.items.length ? (
-            <div className="grid gap-4">
-              <ListingGrid listings={listingsResource.data.items} className="lg:!grid-cols-2" />
-              <div className="flex flex-wrap justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-                <p className="text-sm text-[var(--muted)]">
-                  Rezervasyon, satış ve arşivleme işlemleri için ilan yönetimine geçebilirsin.
+        <div className="grid content-start gap-8">
+          <section aria-labelledby="profil-ilanlarim-baslik" className="grid content-start gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="profil-ilanlarim-baslik" className="text-2xl font-extrabold tracking-tight">
+                  Son ilanlarım
+                </h2>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  Taslak, onay bekleyen, yayında veya teslim sürecindeki ilanlarını yönet.
                 </p>
-                <ButtonLink href="/profil/ilanlarim" variant="forest" size="sm">
-                  İlan yönetimine git
-                </ButtonLink>
               </div>
+              <Link
+                href="/profil/ilanlarim"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--forest)] hover:underline"
+              >
+                Tüm ilanları yönet
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
             </div>
-          ) : (
-            <EmptyState
-              icon={<BookOpen />}
-              title="Henüz ilanın yok"
-              description="Artık kullanmadığın ders kitaplarını fotoğraflayıp kampüsündeki arkadaşlarınla paylaşabilirsin."
-              action={
-                <ButtonLink href="/ilan/yeni">
-                  <Plus size={18} aria-hidden="true" />
-                  İlk ilanını oluştur
-                </ButtonLink>
-              }
-            />
-          )}
-        </section>
+
+            {listingsResource.error ? (
+              <AsyncState
+                status={listingsResource.error.status === 0 ? 'offline' : 'error'}
+                title={
+                  listingsResource.error.status === 401
+                    ? 'Giriş yapman gerekiyor'
+                    : 'İlanların yüklenemedi'
+                }
+                description={listingsResource.error.message}
+                action={
+                  listingsResource.error.status === 401 ? (
+                    <ButtonLink href="/giris?next=%2Fprofil">Giriş yap</ButtonLink>
+                  ) : (
+                    <Button variant="secondary" onClick={() => void listingsResource.refresh()}>
+                      Tekrar dene
+                    </Button>
+                  )
+                }
+              />
+            ) : listingsResource.loading ? (
+              <div role="status" className="grid grid-cols-2 gap-4">
+                {[1, 2].map((item) => (
+                  <div key={item} className="campus-route-skeleton__card">
+                    <div className="campus-skeleton campus-route-skeleton__image" />
+                    <div className="campus-skeleton campus-route-skeleton__line" />
+                    <div className="campus-skeleton campus-route-skeleton__line campus-route-skeleton__line--short" />
+                  </div>
+                ))}
+                <span className="sr-only">İlanların yükleniyor…</span>
+              </div>
+            ) : listingsResource.data?.items.length ? (
+              <div className="grid gap-4">
+                <ListingGrid listings={listingsResource.data.items} className="lg:!grid-cols-2" />
+                <div className="flex flex-wrap justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <p className="text-sm text-[var(--muted)]">
+                    Onay durumu, teslim süreci ve arşivleme işlemleri için ilan yönetimine geçebilirsin.
+                  </p>
+                  <ButtonLink href="/profil/ilanlarim" variant="forest" size="sm">
+                    İlan yönetimine git
+                  </ButtonLink>
+                </div>
+              </div>
+            ) : (
+              <EmptyState
+                icon={<BookOpen />}
+                title="Henüz ilanın yok"
+                description="Artık kullanmadığın ders kitaplarını fotoğraflayıp kampüsündeki arkadaşlarınla paylaşabilirsin."
+                action={
+                  <ButtonLink href="/ilan/yeni">
+                    <Plus size={18} aria-hidden="true" />
+                    İlk ilanını oluştur
+                  </ButtonLink>
+                }
+              />
+            )}
+          </section>
+
+          <section aria-labelledby="profil-forum-baslik" className="grid content-start gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="profil-forum-baslik" className="text-2xl font-extrabold tracking-tight">
+                  Forum konularım
+                </h2>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  Açtığın forum konularının onay durumunu ve düzenleme bildirimlerini takip et.
+                </p>
+              </div>
+              <Link
+                href="/forum/yeni"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--forest)] hover:underline"
+              >
+                <Plus size={16} aria-hidden="true" />
+                Yeni konu aç
+              </Link>
+            </div>
+
+            {topicError && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                {topicError}
+              </p>
+            )}
+            {topicNotice && (
+              <p
+                role="status"
+                className="flex items-center gap-2 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+              >
+                <Check size={18} aria-hidden="true" />
+                {topicNotice}
+              </p>
+            )}
+
+            {topics.length === 0 ? (
+              <EmptyState
+                icon={<MessageSquare />}
+                title="Henüz forum konun yok"
+                description="Kampüs forumunda soru sorabilir, ders notları veya deneyimlerini paylaşabilirsin."
+                action={
+                  <ButtonLink href="/forum/yeni">
+                    <Plus size={18} aria-hidden="true" />
+                    Yeni konu aç
+                  </ButtonLink>
+                }
+              />
+            ) : (
+              <ul className="grid gap-3">
+                {topics.map((topic) => {
+                  const badge = topicModerationBadge(topic);
+                  const displayDate = topic.publishedAt ?? topic.submittedAt ?? topic.createdAt;
+                  const isRejected = topic.moderationStatus === 'REJECTED';
+                  const isRemoved = topic.moderationStatus === 'REMOVED' || topic.status === 'HIDDEN';
+                  const isResubmitting = resubmittingTopicId === topic.id;
+                  return (
+                    <li
+                      key={topic.id}
+                      className="grid gap-3 rounded-xl border border-[var(--border)] bg-white p-4"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge label={badge.label} tone={badge.tone} />
+                        {topic.pendingEdit && (
+                          <StatusBadge label="Düzenleme onay bekliyor" tone="attention" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <Link
+                          href={`/forum/konu/${topic.id}`}
+                          className="block break-words text-base font-extrabold text-[var(--ink)] hover:text-[var(--forest)] hover:underline"
+                        >
+                          {topic.title ?? 'Kaldırılmış forum konusu'}
+                        </Link>
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)]">
+                          <span>{topic.category.name}</span>
+                          <span aria-hidden="true">·</span>
+                          <time dateTime={displayDate}>{formatTopicDate(displayDate)}</time>
+                        </p>
+                      </div>
+
+                      {isRejected && topic.rejectionReason && (
+                        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 break-words">
+                          <strong>Red gerekçesi:</strong> {topic.rejectionReason}
+                        </p>
+                      )}
+
+                      {isRemoved && topic.removalReason && (
+                        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 break-words">
+                          <strong>Kaldırılma gerekçesi:</strong> {topic.removalReason}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        {isRejected ? (
+                          <>
+                            <ButtonLink href={`/forum/konu/${topic.id}`} variant="secondary" size="sm">
+                              <Pencil size={15} aria-hidden="true" />
+                              Düzenle
+                            </ButtonLink>
+                            <Button
+                              size="sm"
+                              disabled={isResubmitting}
+                              onClick={() => void handleResubmitTopic(topic.id)}
+                            >
+                              <Send size={15} aria-hidden="true" />
+                              {isResubmitting ? 'Gönderiliyor…' : 'Yeniden onaya gönder'}
+                            </Button>
+                          </>
+                        ) : !isRemoved ? (
+                          <ButtonLink href={`/forum/konu/${topic.id}`} variant="secondary" size="sm">
+                            Konuya git
+                            <ArrowRight size={15} aria-hidden="true" />
+                          </ButtonLink>
+                        ) : (
+                          <ButtonLink href={`/forum/konu/${topic.id}`} variant="ghost" size="sm">
+                            Detayı gör
+                          </ButtonLink>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </PageContainer>
   );
@@ -692,7 +884,7 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
             title="Şu an aktif ilan yok"
             description={
               profile.isSelf
-                ? 'Yeni bir ders kitabı ilanı yayınladığında burada görünür.'
+                ? 'Paylaştığın ders kitabı ilanları onaylandıktan sonra burada görünür.'
                 : 'Bu üyenin şu anda yayında olan bir ders kitabı ilanı bulunmuyor.'
             }
             action={

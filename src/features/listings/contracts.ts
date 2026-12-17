@@ -4,6 +4,21 @@ export const marketplaceIdSchema = z.string().min(1).max(128).regex(/^[a-zA-Z0-9
 export const listingCategorySchema = z.enum(['BOOK']);
 export const listingConditionSchema = z.enum(['LIKE_NEW', 'GOOD', 'FAIR']);
 export const listingStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'RESERVED', 'SOLD', 'ARCHIVED', 'HIDDEN']);
+export const contentModerationStatusSchema = z.enum(['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'REMOVED']);
+export type ContentModerationStatusValue = z.infer<typeof contentModerationStatusSchema>;
+export const listingImageRevisionStateSchema = z.enum(['LIVE', 'PROPOSED', 'PROPOSED_DELETE']);
+export type ListingImageRevisionStateValue = z.infer<typeof listingImageRevisionStateSchema>;
+export const ownListingTabSchema = z.enum([
+  'drafts',
+  'pending',
+  'rejected',
+  'live',
+  'in_delivery',
+  'done',
+  'removed',
+]);
+export type OwnListingTab = z.infer<typeof ownListingTabSchema>;
+
 /** Kampüs360 books carry no price (ADR-013): FREE = karşılıksız (giveaway), SWAP = takas (swap). */
 export const priceModeSchema = z.enum(['FREE', 'SWAP']);
 /** Kept for search cursors only; every listing has priceKurus 0 since ADR-013. */
@@ -38,6 +53,7 @@ export const paginationSchema = z.strictObject({
 
 export const ownListingsSchema = paginationSchema.extend({
   status: listingStatusSchema.optional(),
+  tab: ownListingTabSchema.optional(),
 });
 
 export const maxListingImages = 6;
@@ -66,6 +82,13 @@ export type ListingCardDTO = {
   imageUrl: string | null;
   sellerName?: string;
   isFavorite?: boolean;
+  moderationStatus?: ContentModerationStatusValue;
+  rejectionReason?: string | null;
+  removalReason?: string | null;
+  submittedAt?: string | null;
+  publishedAt?: string | null;
+  hasPendingEdit?: boolean;
+  lastRejectedEditReason?: string | null;
 };
 
 export type ImageModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -74,8 +97,25 @@ export type ListingImageDTO = {
   id: string;
   imageUrl: string;
   order: number;
-  /** Only present for the owner; everybody else only ever receives approved photos. */
+  /** Only present for the owner and campus staff; everybody else only ever receives approved live photos. */
   moderationStatus?: ImageModerationStatus;
+  /** Only present for the owner and campus staff. */
+  revisionState?: ListingImageRevisionStateValue;
+};
+
+/** Proposed edit awaiting moderator review while the live listing remains published (owner/staff only). */
+export type PendingListingEditDTO = {
+  submissionId: string;
+  revision: number;
+  submittedAt: string;
+  title: string;
+  description: string;
+  category: z.infer<typeof listingCategorySchema>;
+  condition: z.infer<typeof listingConditionSchema>;
+  priceMode: z.infer<typeof priceModeSchema>;
+  courseId: string | null;
+  proposedImages: ListingImageDTO[];
+  deletedImageIds: string[];
 };
 
 /** A member who marked interest ("talip oldu"); shown to the listing owner only. */
@@ -111,12 +151,30 @@ export type ListingDetailDTO = ListingCardDTO & {
   requests: ListingRequestDTO[];
   delivery: ListingDeliveryDTO | null;
   images: ListingImageDTO[];
+  pendingEdit?: PendingListingEditDTO | null;
+  lastRejectedEditReason?: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-/** Read-only detail for signed-out visitors (ADR-012): no owner/favorite/message/offer state, no seller ids. */
-export type GuestListingDetailDTO = Omit<ListingDetailDTO, 'isOwner' | 'canMessage' | 'hasAcceptedOffer' | 'isFavorite' | 'myRequest' | 'requests' | 'delivery'>;
+/** Read-only detail for signed-out visitors (ADR-012): no owner/favorite/message/offer/moderation state, no seller ids. */
+export type GuestListingDetailDTO = Omit<
+  ListingDetailDTO,
+  | 'isOwner'
+  | 'canMessage'
+  | 'hasAcceptedOffer'
+  | 'isFavorite'
+  | 'myRequest'
+  | 'requests'
+  | 'delivery'
+  | 'moderationStatus'
+  | 'rejectionReason'
+  | 'removalReason'
+  | 'submittedAt'
+  | 'hasPendingEdit'
+  | 'pendingEdit'
+  | 'lastRejectedEditReason'
+>;
 
 export type ListingMetadataDTO = {
   departments: { id: string; code: string; name: string }[];
@@ -124,3 +182,8 @@ export type ListingMetadataDTO = {
 };
 
 export type ListingPageDTO = { items: ListingCardDTO[]; nextCursor: string | null };
+export type OwnListingCountsDTO = Record<OwnListingTab, number>;
+export type OwnListingPageDTO = ListingPageDTO & { counts: OwnListingCountsDTO };
+export type UnavailableFavoriteDTO = { id: string; unavailable: true };
+export type FavoriteItemDTO = ListingCardDTO | UnavailableFavoriteDTO;
+export type FavoritePageDTO = { items: FavoriteItemDTO[]; nextCursor: string | null };

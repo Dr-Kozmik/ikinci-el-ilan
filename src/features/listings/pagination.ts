@@ -11,14 +11,17 @@ const cursorSchema = z.strictObject({
 });
 
 type CursorScope = z.infer<typeof cursorSchema>['scope'];
-type CursorRecord = { id: string; createdAt: Date; priceKurus?: number };
+type CursorRecord =
+  | { id: string; sortDate: Date; priceKurus?: number }
+  | { id: string; createdAt: Date; priceKurus?: number };
 
 export function encodeListingCursor(scope: CursorScope, row: CursorRecord): string {
   const price = scope === 'price-asc' || scope === 'price-desc' ? row.priceKurus : undefined;
+  const sortDate = 'sortDate' in row ? row.sortDate : row.createdAt;
   return Buffer.from(JSON.stringify({
     scope,
     id: row.id,
-    date: row.createdAt.toISOString(),
+    date: sortDate.toISOString(),
     price,
   })).toString('base64url');
 }
@@ -32,7 +35,8 @@ export function decodeListingCursor(cursor: string | undefined, scope: CursorSco
       const value = cursorSchema.parse(JSON.parse(buffer.toString('utf8')));
       const expectsPrice = scope === 'price-asc' || scope === 'price-desc';
       if (scope === value.scope && expectsPrice === (value.price !== undefined)) {
-        return { id: value.id, createdAt: new Date(value.date), priceKurus: value.price };
+        const parsedDate = new Date(value.date);
+        return { id: value.id, date: parsedDate, createdAt: parsedDate, priceKurus: value.price };
       }
     }
   } catch {

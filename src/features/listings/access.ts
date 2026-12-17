@@ -2,30 +2,48 @@ import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { lockListing } from '@/lib/db';
 import { assert } from '@/lib/errors';
-import type { Actor } from '@/lib/permissions';
+import { isModerator, type Actor } from '@/lib/permissions';
 import { isGuest, type Viewer } from '@/lib/viewer';
 
 /**
- * Listings a viewer may read. A guest (ADR-012) sees exactly what a member sees of OTHER people's listings
- * without an agreement: ACTIVE listings of the default campus. Nothing owned-only, no DRAFT/ARCHIVED/HIDDEN,
- * no RESERVED/SOLD (those are visible only to the parties of the accepted offer).
+ * Single source of truth for publicly listed listings (search, explore, landing, public profiles):
+ * only moderator-approved ACTIVE or RESERVED listings belong in public lists.
+ */
+export function publicListingListWhere(universityId: string): Prisma.ListingWhereInput {
+  return {
+    universityId,
+    moderationStatus: 'APPROVED',
+    status: { in: ['ACTIVE', 'RESERVED'] },
+  };
+}
+
+/**
+ * Single source of truth for publicly readable listing details (guests and non-owner members):
+ * moderator-approved ACTIVE, RESERVED, or SOLD ("Tamamlandı") listings.
+ */
+export function publicListingDetailWhere(universityId: string): Prisma.ListingWhereInput {
+  return {
+    universityId,
+    moderationStatus: 'APPROVED',
+    status: { in: ['ACTIVE', 'RESERVED', 'SOLD'] },
+  };
+}
+
+/**
+ * Listings a viewer may read by id.
+ * - Guests see only publicly visible detail listings of the default campus.
+ * - Campus staff (MODERATOR / ADMIN) may inspect any listing of their campus.
+ * - Regular members see publicly visible detail listings plus their own listings in any status.
+ * Non-owner non-staff viewers trying to access unapproved or removed listings receive 404 (never 403).
  */
 export function listingVisibleTo(actor: Viewer): Prisma.ListingWhereInput {
-  if (isGuest(actor)) return { universityId: actor.universityId, status: 'ACTIVE' };
+  if (isGuest(actor)) return publicListingDetailWhere(actor.universityId);
+  if (isModerator(actor)) return { universityId: actor.universityId };
   return {
     universityId: actor.universityId,
     OR: [
-      { status: 'ACTIVE' },
+      publicListingDetailWhere(actor.universityId),
       { sellerId: actor.userId },
-      {
-        status: { in: ['RESERVED', 'SOLD'] },
-        acceptedOffer: {
-          is: {
-            status: 'ACCEPTED',
-            OR: [{ proposerId: actor.userId }, { recipientId: actor.userId }],
-          },
-        },
-      },
     ],
   };
 }
@@ -47,8 +65,22 @@ export async function lockOwnedListing(tx: Prisma.TransactionClient, actor: Acto
   return listing;
 }
 
-export function assertListingEditable(status: string) {
-  assert(status === 'DRAFT' || status === 'ACTIVE', 'LISTING_NOT_EDITABLE', 'Bu durumdaki ilan düzenlenemez.', 409);
+export function assertListingEditable(status: string, moderationStatus?: string) {
+  assert(
+    (status === 'DRAFT' || status === 'ACTIVE') && moderationStatus !== 'REMOVED',
+    'LISTING_NOT_EDITABLE',
+    'Bu durumdaki ilan düzenlenemez.',
+    409,
+  );
+}
+
+export function assertListingApproved(moderationStatus: string) {
+  assert(
+    moderationStatus === 'APPROVED',
+    'LISTING_NOT_APPROVED',
+    'Bu işlem yalnızca onaylı ilanlarda yapılabilir.',
+    409,
+  );
 }
 
 export async function assertNoOpenOffers(tx: Prisma.TransactionClient, listingId: string) {

@@ -71,6 +71,7 @@ export async function searchForum(actor: Viewer, rawInput: ForumSearchQueryInput
       JOIN "ForumCategory" c ON c."id" = t."categoryId"
       LEFT JOIN "Profile" p ON p."userId" = t."authorId"
       WHERE t."universityId" = ${actor.universityId}
+        AND t."moderationStatus" = 'APPROVED'
         AND t."status" IN ('OPEN', 'LOCKED')
         ${notBlocked('t."authorId"')}
         ${category}
@@ -84,6 +85,7 @@ export async function searchForum(actor: Viewer, rawInput: ForumSearchQueryInput
       JOIN "ForumCategory" c ON c."id" = t."categoryId"
       LEFT JOIN "Profile" p ON p."userId" = fp."authorId"
       WHERE t."universityId" = ${actor.universityId}
+        AND t."moderationStatus" = 'APPROVED'
         AND t."status" IN ('OPEN', 'LOCKED')
         AND fp."status" = 'VISIBLE'
         ${notBlocked('fp."authorId"')}

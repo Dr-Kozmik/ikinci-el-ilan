@@ -4,9 +4,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
 import { E2E_BASE_URL } from './helpers/env';
 import { isMinioAvailable } from './helpers/fixtures';
+import { approveTargetViaAdminApi, signInStaff } from './helpers/moderation';
 
 const ORIGIN = E2E_BASE_URL;
-const SCREENSHOT_ROOT = path.resolve(process.cwd(), 'docs/evidence/screenshots');
+const SCREENSHOT_ROOT = path.resolve(process.cwd(), 'artifacts/e2e-screenshots');
+const SHELL_EVIDENCE_DIR = path.resolve(process.cwd(), 'artifacts/e2e-evidence');
 
 const VIEWPORTS = [
   { width: 360, height: 800 },
@@ -76,8 +78,10 @@ test.describe('Responsive visual capture and layout invariants', () => {
     const guestContext = await browser.newContext(baseOptions);
     const sellerContext = await browser.newContext(baseOptions);
     const buyerContext = await browser.newContext(baseOptions);
+    const adminContext = await browser.newContext(baseOptions);
 
     try {
+      await signInStaff(adminContext, { displayName: 'Responsive Yönetici' });
       const guestPage = await guestContext.newPage();
       const sellerPage = await sellerContext.newPage();
       const buyerPage = await buyerContext.newPage();
@@ -137,6 +141,7 @@ test.describe('Responsive visual capture and layout invariants', () => {
         data: {},
       });
       expect(pubRes.status()).toBe(200);
+      await approveTargetViaAdminApi(adminContext, { target: 'LISTING', targetId: listing.id });
 
       const convRes = await buyerPage.request.post('/api/conversations', {
         headers: { Origin: ORIGIN },
@@ -147,7 +152,7 @@ test.describe('Responsive visual capture and layout invariants', () => {
 
       const offerRes = await buyerPage.request.post(`/api/conversations/${conv.id}/offers`, {
         headers: { Origin: ORIGIN },
-        data: { amountKurus: 44000, clientOfferId: crypto.randomUUID() },
+        data: { clientOfferId: crypto.randomUUID() },
       });
       expect(offerRes.status()).toBe(200);
 
@@ -242,6 +247,7 @@ test.describe('Responsive visual capture and layout invariants', () => {
       await guestContext.close();
       await sellerContext.close();
       await buyerContext.close();
+      await adminContext.close();
     }
   });
 });
@@ -286,8 +292,8 @@ test.describe('Mobile shell navigation (Forum tab, heart and bell in the header)
           expect(box!.width).toBeGreaterThanOrEqual(44);
         }
         await assertNoHorizontalOverflow(page, '/kesfet (shell)', width);
-        await mkdir(path.resolve(process.cwd(), 'docs/evidence'), { recursive: true });
-        await page.screenshot({ path: path.resolve(process.cwd(), `docs/evidence/shell-mobile-${width}.png`) });
+        await mkdir(SHELL_EVIDENCE_DIR, { recursive: true });
+        await page.screenshot({ path: path.join(SHELL_EVIDENCE_DIR, `shell-mobile-${width}.png`) });
 
         await bottom.getByRole('link', { name: 'Forum' }).click();
         await page.waitForURL(/\/forum/);
@@ -309,7 +315,8 @@ test.describe('Mobile shell navigation (Forum tab, heart and bell in the header)
       const header = page.getByRole('navigation', { name: 'Hesap ve ilanlar' });
       await expect(header.getByRole('link', { name: 'Forum' })).toBeVisible();
       await assertNoHorizontalOverflow(page, '/kesfet desktop', 1280);
-      await page.screenshot({ path: path.resolve(process.cwd(), 'docs/evidence/shell-desktop-1280.png') });
+      await mkdir(SHELL_EVIDENCE_DIR, { recursive: true });
+      await page.screenshot({ path: path.join(SHELL_EVIDENCE_DIR, 'shell-desktop-1280.png') });
     } finally {
       await context.close();
     }

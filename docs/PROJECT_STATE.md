@@ -1,5 +1,10 @@
 # Project state — 2026-12-17
 
+## Mandatory moderation (ADR-017, branch feat/moderation-approval)
+- Owner request: every new listing and forum topic needs moderator approval; rejected content can be edited and resubmitted; edits of approved content go to review while the live version stays public (owner decision); replies are unmoderated but reportable. Admin panel: pending listings/topics with counters, review with live↔proposed diff, approved/rejected/removed pages, report tabs, audit labels. Users: "Onaya gönder", status tabs in /profil/ilanlarim, status banners, "Forum konularım", MODERATION notifications.
+- Validation (local, Node 24, PostgreSQL 17 containers): typecheck, lint, unit 212/212, integration 235/235, build OK, Playwright e2e 52/52 incl. tests/e2e/moderation.spec.ts (guest, two members, admin).
+- Open owner decision: legacy non-draft listings are migrated to PENDING; `scripts/grandfather-approve-listings.ts` (dry-run default) is ready but not run. Not deployed.
+
 ## Password accounts and profile photos (ADR-016)
 - Owner requested a single student-email verification at registration, then password login, forgot-password recovery, signup profile details, profile photos and multiple listing photos.
 - Implemented explicit `/kayit`, `/giris`, `/sifremi-unuttum` and purpose-specific `/dogrula` flows. Existing OTP members set their first password without losing data. Registration OTP is denied once a password is set. Recovery revokes sessions. Direct password signup remains closed.

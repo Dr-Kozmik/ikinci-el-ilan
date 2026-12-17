@@ -1,14 +1,23 @@
+import { EmptyState } from '@/components/ui';
 import { orNull, requireStaff, singleParam } from '@/features/admin/access';
 import { ReportCard } from '@/features/admin/client/report-card';
 import { listAdminReports } from '@/features/admin/reports';
 import { AdminHeader, FilterChips, Pager } from '@/features/admin/ui';
-import { EmptyState } from '@/components/ui';
-import { REPORT_STATUS_LABEL, REPORT_TARGET_LABEL } from '@/features/moderation/contracts';
+import { REPORT_STATUS_LABEL } from '@/features/moderation/contracts';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Raporlar | Yönetim' };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
+
+const TARGET_TABS = [
+  { value: '', label: 'Tümü' },
+  { value: 'LISTING', label: 'İlan' },
+  { value: 'FORUM_TOPIC', label: 'Forum konusu' },
+  { value: 'FORUM_POST', label: 'Forum yanıtı' },
+  { value: 'CONVERSATION', label: 'Konuşma' },
+  { value: 'USER', label: 'Kullanıcı' },
+];
 
 export default async function ReportsPage({ searchParams }: { searchParams: Search }) {
   const { actor } = await requireStaff('/yonetim/raporlar');
@@ -20,10 +29,25 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
     cursor: singleParam(raw.cursor),
   };
   const page = await orNull(listAdminReports(actor, query as Parameters<typeof listAdminReports>[1]));
-  const keep = { status: query.status === 'ACTIVE' ? undefined : query.status, targetType: query.targetType, assignee: query.assignee };
+  const keep = {
+    status: query.status === 'ACTIVE' ? undefined : query.status,
+    targetType: query.targetType,
+    assignee: query.assignee,
+  };
   return (
     <>
-      <AdminHeader title="Raporlar" description="Aktif raporlar en eskiden yeniye sıralanır. Kapatılan rapor yeniden işlenemez." />
+      <AdminHeader
+        title="Raporlar"
+        description="Aktif raporlar en eskiden yeniye sıralanır. İlan, forum konusu ve forum yanıtı şikâyetlerini ayrı sekmelerden izleyebilirsin."
+      />
+      <FilterChips
+        label="Hedef türü"
+        basePath="/yonetim/raporlar"
+        param="targetType"
+        current={query.targetType ?? ''}
+        keep={{ status: keep.status, assignee: query.assignee }}
+        options={TARGET_TABS}
+      />
       <FilterChips
         label="Durum"
         basePath="/yonetim/raporlar"
@@ -32,16 +56,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         keep={{ targetType: query.targetType, assignee: query.assignee }}
         options={[
           { value: '', label: 'Aktif' },
-          ...(['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'] as const).map((value) => ({ value, label: REPORT_STATUS_LABEL[value] })),
+          ...(['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED'] as const).map((value) => ({
+            value,
+            label: REPORT_STATUS_LABEL[value],
+          })),
         ]}
-      />
-      <FilterChips
-        label="Hedef türü"
-        basePath="/yonetim/raporlar"
-        param="targetType"
-        current={query.targetType ?? ''}
-        keep={{ status: keep.status, assignee: query.assignee }}
-        options={[{ value: '', label: 'Tüm türler' }, ...Object.entries(REPORT_TARGET_LABEL).map(([value, label]) => ({ value, label }))]}
       />
       <FilterChips
         label="Atama"
@@ -56,9 +75,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         ]}
       />
       {!page ? (
-        <EmptyState title="Filtre geçersiz" description="Adres çubuğundaki filtre tanınmadı. Filtreleri sıfırlayıp tekrar dene." />
+        <EmptyState
+          title="Filtre geçersiz"
+          description="Adres çubuğundaki filtre tanınmadı. Filtreleri sıfırlayıp tekrar dene."
+        />
       ) : page.items.length === 0 ? (
-        <EmptyState title="Bu filtrede rapor yok" description="Yeni raporlar geldiğinde burada görünür." />
+        <EmptyState
+          title="Bu filtrede rapor yok"
+          description="Yeni raporlar geldiğinde burada görünür."
+        />
       ) : (
         <div className="adm-cards">
           {page.items.map((report) => (
