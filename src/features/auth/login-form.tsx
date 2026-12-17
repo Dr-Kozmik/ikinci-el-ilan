@@ -80,7 +80,11 @@ export function LoginForm({ mode = 'login', next }: { mode?: Mode; next: string 
       : reset ? 'Şifre yenileme kodunu e-postana gönderelim. Kod yalnızca bu işlemde kullanılır.'
       : 'Öğrenci e-postanı bir kez doğrula, ardından profilini ve şifreni oluştur.'}</p>
     <Input label="Üniversite e-postası" type="email" autoComplete="username" name="email" required value={email} onChange={e => setEditedEmail(e.target.value)} />
-    {verifying && <Input label="6 haneli doğrulama kodu" autoComplete="one-time-code" inputMode="numeric" name="otp" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e => setCode(e.target.value)} hint="Kod 5 dakika geçerlidir. Gereksiz klasörünü de kontrol et." />}
+    {verifying && <div role="note" data-testid="junk-mail-note" className="grid gap-1 rounded-[var(--radius-control)] border-l-4 border-[var(--accent)] bg-[var(--surface)] p-3 text-sm">
+      <strong>Kod gelmediyse Gereksiz (Junk) klasörüne bak.</strong>
+      <span className="text-[var(--muted)]">Kampüs360 yeni bir sistem olduğu için Outlook kod e-postamızı henüz tanımayabilir ve Gereksiz klasörüne atabilir. Orada bulursan &ldquo;Gereksiz değil&rdquo; olarak işaretle; sonraki e-postalar gelen kutuna düşer.</span>
+    </div>}
+    {verifying && <Input label="6 haneli doğrulama kodu" autoComplete="one-time-code" inputMode="numeric" name="otp" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e => setCode(e.target.value)} hint="Kod 5 dakika geçerlidir." />}
     {(mode === 'login' || mode === 'reset') && <Input label={reset ? 'Yeni şifre' : 'Şifre'} type="password" name="password" autoComplete={reset ? 'new-password' : 'current-password'} minLength={10} maxLength={128} required value={password} onChange={e => setPassword(e.target.value)} hint={reset ? 'En az 10 karakter; uzun ve benzersiz bir şifre seç.' : undefined} />}
     {mode === 'reset' && <Input label="Yeni şifre tekrar" type="password" autoComplete="new-password" required value={confirmation} onChange={e => setConfirmation(e.target.value)} />}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
