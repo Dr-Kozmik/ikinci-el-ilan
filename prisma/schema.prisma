@@ -251,6 +251,11 @@ model Profile {
   /// Stored already masked ("M**** O****"); the real name is never persisted.
   displayName     String
   avatar          Avatar      @default(CAT)
+  photoId         String?     @unique
+  photoStorageKey String?     @unique
+  photoMimeType   String?
+  photoSizeBytes  Int?
+  photoStatus     ImageModerationStatus @default(PENDING)
   emailVerifiedAt DateTime?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt

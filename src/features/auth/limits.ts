@@ -36,11 +36,11 @@ async function charge(label: string, identity: string, seconds: number, max: num
   if (!rows.length) throw new AppError('RATE_LIMITED', 'Çok fazla deneme yaptın. Bir süre sonra tekrar dene.', 429);
 }
 
-export async function chargeIp(operation: 'send' | 'verify', headers: Headers) {
-  await charge(operation + ':ip', clientRateIdentity(headers), 600, operation === 'send' ? 30 : 60);
+export async function chargeIp(operation: 'send' | 'verify' | 'login' | 'setup' | 'reset-send' | 'reset-verify', headers: Headers) {
+  await charge(operation + ':ip', clientRateIdentity(headers), 600, operation === 'send' || operation === 'reset-send' ? 30 : 60);
 }
 
-export async function chargeAddress(operation: 'send' | 'verify', email: string) {
-  if (operation === 'send') await charge('resend', email, RESEND_SECONDS, 1);
-  await charge(operation + ':address', email, 600, operation === 'send' ? 5 : 10);
+export async function chargeAddress(operation: 'send' | 'verify' | 'login' | 'setup' | 'reset-send' | 'reset-verify', email: string) {
+  if (operation === 'send' || operation === 'reset-send') await charge('resend', email, RESEND_SECONDS, 1);
+  await charge(operation + ':address', email, 600, operation === 'send' || operation === 'reset-send' ? 5 : 10);
 }

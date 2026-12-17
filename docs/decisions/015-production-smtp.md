@@ -1,3 +1,5 @@
+> Superseded operationally on 2026-12-17: canonical site `https://kampus360.online`, sender `Kampüs360 <noreply@kampus360.online>`, SMTP `smtp.hostinger.com:465` with TLS and mailbox credentials. Personal `koraycalap.com` receiving mail remains on Stalwart. Resend is retained only as historical context below.
+
 # ADR-015: Dedicated SMTP sender for Kampüs360
 
 Date: 2026-12-16. Status: accepted by owner request.

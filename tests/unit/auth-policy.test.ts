@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   authOperation,
+  passwordLoginBody,
+  resetPasswordBody,
+  passwordSetupBody,
   CAMPUS_DOMAIN,
   campusEmail,
   OTP_SECONDS,
@@ -134,6 +137,25 @@ describe('safeReturnPath', () => {
     ];
     for (const candidate of unsafe) {
       expect(safeReturnPath(candidate), String(candidate)).toBe('/kesfet');
+    }
+  });
+});
+
+
+describe('password boundaries', () => {
+  it('rejects short passwords, injected properties and non-student login/recovery addresses', () => {
+    const email = 'test@ogr.akdeniz.edu.tr';
+    expect(passwordLoginBody.safeParse({ email, password: '123456789' }).success).toBe(false);
+    expect(passwordLoginBody.safeParse({ email, password: '1234567890', role: 'ADMIN' }).success).toBe(false);
+    expect(passwordSetupBody.safeParse({ newPassword: 'x'.repeat(129) }).success).toBe(false);
+    expect(resetPasswordBody.safeParse({ email: 'test@gmail.com', otp: '123456', password: '1234567890' }).success).toBe(false);
+  });
+  it('exposes only the explicit password routes and keeps alternate account mutation paths closed', () => {
+    for (const [path, operation] of [['sign-in/email','login'], ['set-password','setup'], ['email-otp/request-password-reset','reset-send'], ['email-otp/reset-password','reset-verify']]) {
+      expect(authOperation('POST', new URL('https://example.invalid/api/auth/' + path))).toBe(operation);
+    }
+    for (const path of ['sign-up/email','change-email','change-password','reset-password','email-otp/check-verification-otp']) {
+      expect(authOperation('POST', new URL('https://example.invalid/api/auth/' + path))).toBeUndefined();
     }
   });
 });

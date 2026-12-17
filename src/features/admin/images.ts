@@ -58,7 +58,11 @@ export async function listPendingImages(actor: Actor, input: ListPendingImagesQu
 
 export async function countPendingImages(actor: Actor): Promise<number> {
   assertModerator(actor);
-  return db.listingImage.count({ where: { moderationStatus: 'PENDING', listing: { universityId: actor.universityId } } });
+  const [listings, profiles] = await Promise.all([
+    db.listingImage.count({ where: { moderationStatus: 'PENDING', listing: { universityId: actor.universityId } } }),
+    db.profile.count({ where: { photoId: { not: null }, photoStatus: 'PENDING', universityId: actor.universityId } }),
+  ]);
+  return listings + profiles;
 }
 
 /** Approve or reject one photo. Audited; a rejection notifies the owner with the reason. Re-reviewing is allowed. */

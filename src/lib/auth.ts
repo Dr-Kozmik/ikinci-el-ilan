@@ -4,7 +4,7 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emailOTP } from 'better-auth/plugins';
 import { headers as nextHeaders } from 'next/headers';
 import type { Prisma } from '@/generated/prisma/client';
-import { authOperation, CAMPUS_DOMAIN, campusEmail, OTP_SECONDS, sendCodeBody, verifyCodeBody } from '@/features/auth/policy';
+import { authOperation, CAMPUS_DOMAIN, campusEmail, OTP_SECONDS, sendCodeBody, verifyCodeBody, passwordLoginBody, passwordSetupBody, resetRequestBody, resetPasswordBody } from '@/features/auth/policy';
 import { isBanActive, isBanExpired } from '@/features/auth/ban';
 import { authDigest, chargeAddress, chargeIp } from '@/features/auth/limits';
 import { db } from './db';
@@ -12,7 +12,7 @@ import { AppError } from './errors';
 import { api, checkOrigin, jsonBody } from './http';
 import { sendCampusCode } from './mail';
 
-type PendingMail = { email: string; otp: string };
+type PendingMail = { email: string; otp: string; purpose: 'verification' | 'reset' };
 
 function makeAuth(client: Prisma.TransactionClient, queueMail?: (mail: PendingMail) => void) {
   const baseURL = process.env.BETTER_AUTH_URL;
@@ -24,7 +24,7 @@ function makeAuth(client: Prisma.TransactionClient, queueMail?: (mail: PendingMa
   return betterAuth({
     secret, baseURL, trustedOrigins: [origin.origin],
     database: prismaAdapter(client, { provider: 'postgresql', transaction: false }),
-    emailAndPassword: { enabled: false },
+    emailAndPassword: { enabled: true, disableSignUp: true, requireEmailVerification: true, minPasswordLength: 10, maxPasswordLength: 128, revokeSessionsOnPasswordReset: true },
     rateLimit: { enabled: false }, // All public OTP operations charge persistent address and IP buckets.
     advanced: { useSecureCookies: secure, defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure },
       ipAddress: { disableIpTracking: true } },
@@ -42,8 +42,8 @@ function makeAuth(client: Prisma.TransactionClient, queueMail?: (mail: PendingMa
       storeOTP: { hash: async otp => authDigest('sign-in:otp', otp) },
       resendStrategy: 'rotate',
       async sendVerificationOTP({ email, otp, type }) {
-        if (!queueMail || type !== 'sign-in' || !campusEmail.safeParse(email).success) throw new Error('Unavailable delivery');
-        queueMail({ email, otp });
+        if (!queueMail || !['sign-in', 'forget-password'].includes(type) || !campusEmail.safeParse(email).success) throw new Error('Unavailable delivery');
+        queueMail({ email, otp, purpose: type === 'forget-password' ? 'reset' : 'verification' });
       },
     })],
   });
@@ -102,8 +102,25 @@ export function handleAuthRequest(request: Request) {
     }
     await chargeIp(operation, request.headers);
     const input = await jsonBody(request);
-    const parsed = (operation === 'send' ? sendCodeBody : verifyCodeBody).safeParse(input);
-    if (!parsed.success) throw new AppError('INVALID_INPUT', 'Üniversite e-postanı ve girdiğin bilgileri kontrol et.', 400);
+    if (operation === 'setup') {
+      const body = passwordSetupBody.parse(input);
+      const identity = await requireVerifiedIdentity(request.headers);
+      const user = await db.user.findUniqueOrThrow({ where: { id: identity.userId }, select: { email: true } });
+      await chargeAddress('setup', user.email);
+      await db.$transaction(async tx => {
+        const lockKey = authDigest('sign-in:lock', user.email);
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+        if (await tx.account.findFirst({ where: { userId: identity.userId, providerId: 'credential', password: { not: null } } })) {
+          throw new AppError('PASSWORD_EXISTS', 'Şifren zaten var. Şifremi unuttum adımını kullan.', 409);
+        }
+        await makeAuth(tx).api.setPassword({ body, headers: request.headers });
+      }, { timeout: 15000 });
+      return { success: true };
+    }
+    const schema = operation === 'send' ? sendCodeBody : operation === 'verify' ? verifyCodeBody
+      : operation === 'login' ? passwordLoginBody : operation === 'reset-send' ? resetRequestBody : resetPasswordBody;
+    const parsed = schema.safeParse(input);
+    if (!parsed.success) throw new AppError('INVALID_INPUT', 'Üniversite e-postanı, şifreni ve girdiğin bilgileri kontrol et.', 400);
     const body = parsed.data;
     await chargeAddress(operation, body.email);
     const mail: PendingMail[] = [];
@@ -112,21 +129,33 @@ export function handleAuthRequest(request: Request) {
       // The adapter uses this same transaction for verification, user and session writes.
       const lockKey = authDigest('sign-in:lock', body.email);
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+      // Registration OTP cannot be used as a passwordless login once a password exists.
+      const user = await tx.user.findUnique({ where: { email: body.email }, select: { id: true, banned: true, bannedUntil: true, emailVerified: true } });
+      if (operation === 'send' || operation === 'verify') {
+        const credential = user && await tx.account.findFirst({ where: { userId: user.id, providerId: 'credential', password: { not: null } }, select: { id: true } });
+        if (credential || (user && isBanActive(user))) {
+          return Response.json(operation === 'send' ? { success: true } : { error: true }, { status: operation === 'send' ? 200 : 400 });
+        }
+      }
+      if (operation === 'reset-send' && user && (isBanActive(user) || !user.emailVerified)) return Response.json({ success: true });
+      if (operation === 'reset-verify' && (!user || isBanActive(user) || !user.emailVerified)) return Response.json({ error: true }, { status: 400 });
       const instance = makeAuth(tx, item => mail.push(item));
       const result = await instance.handler(new Request(request.url, { method: 'POST',
         headers: { 'content-type': 'application/json', origin: request.headers.get('origin')! },
         body: JSON.stringify(body) }));
       if (result.status >= 500) throw new AppError('AUTH_UNAVAILABLE', 'Giriş hizmetine ulaşılamadı.', 503);
       return result; // Commit failed-attempt accounting for 4xx as well.
-    });
+    }, { timeout: 15000 });
     if (!response.ok) {
       if (response.status === 429) throw new AppError('RATE_LIMITED', 'Bir süre sonra tekrar dene.', 429);
+      if (operation === 'login') throw new AppError('LOGIN_INVALID', 'E-posta veya şifre hatalı. İlk girişinse önce kayıt ol ya da şifre oluştur.', 401);
       throw new AppError('CODE_INVALID', 'Kod geçersiz ya da süresi dolmuş. Yeni kod isteyebilirsin.', 400);
     }
-    if (operation === 'send') {
-      if (mail.length !== 1) throw new AppError('DELIVERY_FAILED', 'Kod gönderilemedi.', 503);
-      await sendCampusCode(mail[0].email, mail[0].otp);
-    }
+    for (const item of mail) await sendCampusCode(item.email, item.otp, item.purpose);
     return publicResult(response, { success: true });
   });
+}
+
+export async function hasPassword(userId: string) {
+  return Boolean(await db.account.findFirst({ where: { userId, providerId: 'credential', password: { not: null } }, select: { id: true } }));
 }

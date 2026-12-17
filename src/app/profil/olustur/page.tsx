@@ -4,7 +4,8 @@ import { AccountFrame } from '@/features/auth/frame';
 import { safeReturnPath } from '@/features/auth/policy';
 import { ProfileOnboardingForm } from '@/features/client/profile';
 import { getDepartments, getProfile } from '@/features/profiles/service';
-import { getVerifiedIdentity } from '@/lib/auth';
+import { PasswordSetup } from '@/features/auth/password-setup';
+import { getVerifiedIdentity, hasPassword } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,10 +27,12 @@ export default async function CreateProfilePage({
   }
 
   const profile = await getProfile();
-  if (profile) {
+  const passwordReady = await hasPassword(identity.userId);
+  if (profile && passwordReady) {
     redirect(nextPath);
   }
 
+  if (profile) return <AccountFrame title="Şifreni oluştur"><PasswordSetup next={nextPath} /></AccountFrame>;
   const departments = await getDepartments();
 
   return (
@@ -37,7 +40,7 @@ export default async function CreateProfilePage({
       <p className="text-sm text-[var(--muted)]">
         İlan yayınlamak ve kampüs içi mesajlaşmak için profilini oluştur. Adın gizli kalır, bir avatar seçersin.
       </p>
-      <ProfileOnboardingForm departments={departments} nextPath={nextPath} />
+      <ProfileOnboardingForm departments={departments} nextPath={nextPath} needsPassword={!passwordReady} />
     </AccountFrame>
   );
 }

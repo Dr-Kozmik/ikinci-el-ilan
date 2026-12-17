@@ -1,12 +1,12 @@
 import 'server-only';
-import { requireVerifiedIdentity } from '@/lib/auth';
+import { hasPassword, requireVerifiedIdentity } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { requireActor } from '@/lib/permissions';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { profileInput, profilePatch } from './contracts';
 
-const projection = { displayName: true, avatar: true, departmentId: true, department: { select: { name: true } },
+const projection = { displayName: true, avatar: true, photoId: true, photoStatus: true, departmentId: true, department: { select: { name: true } },
   university: { select: { name: true } } } as const;
 
 export async function getProfile(headers?: Headers) {
@@ -27,6 +27,7 @@ async function validateDepartment(universityId: string, departmentId?: string | 
 
 export async function createProfile(input: unknown, headers?: Headers) {
   const { userId, universityId } = await requireVerifiedIdentity(headers);
+  if (!(await hasPassword(userId))) throw new AppError('PASSWORD_REQUIRED', 'Önce giriş şifreni oluştur.', 403);
   const data = profileInput.parse(input);
   await validateDepartment(universityId, data.departmentId);
   try {
