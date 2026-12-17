@@ -3,6 +3,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '@/lib/permissions';
 import type { GuestViewer } from '@/lib/viewer';
 
+// Authorization tests must not depend on whether a developer's MinIO happens to be running.
+vi.mock('@/lib/storage', () => ({
+  readStoredListingImage: vi.fn(async () => ({ body: new ReadableStream(), mimeType: 'image/webp', sizeBytes: 10 })),
+  storeListingImage: vi.fn(async () => {}), discardStoredListingImage: vi.fn(async () => {}),
+}));
+
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 
 const integrationUrl = process.env.INTEGRATION_DATABASE_URL;

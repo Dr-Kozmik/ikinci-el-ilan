@@ -3,9 +3,14 @@
 import { AVATAR_INFO, AVATARS, avatarInfo, type AvatarKey } from '@/features/profiles/identity';
 
 /** Animal avatar in place of a profile photo (ADR-013). */
-export function AvatarBadge({ value, size = 'md' }: { value?: string | null; size?: 'sm' | 'md' | 'lg' }) {
+export function AvatarBadge({ value, photoUrl, size = 'md' }: { value?: string | null; photoUrl?: string | null; size?: 'sm' | 'md' | 'lg' }) {
   const info = avatarInfo(value);
   const box = size === 'sm' ? 'h-9 w-9 text-lg' : size === 'lg' ? 'h-16 w-16 text-4xl' : 'h-14 w-14 text-3xl';
+  if (photoUrl) return (
+    // Same-origin, session-authorized photo endpoint; never an arbitrary user URL.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={photoUrl} alt="Profil fotoğrafı" className={`shrink-0 rounded-2xl object-cover ${box}`} />
+  );
   return (
     <span
       role="img"
@@ -40,7 +45,7 @@ export function AvatarPicker({ value, onChange }: { value: AvatarKey; onChange: 
           </label>
         ))}
       </div>
-      <p className="campus-field__hint">Profil fotoğrafı yüklenmez; diğer öğrenciler bu avatarı görür.</p>
+      <p className="campus-field__hint">Fotoğraf yüklemezsen veya fotoğrafın onay bekliyorsa bu avatar görünür.</p>
     </fieldset>
   );
 }

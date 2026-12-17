@@ -7,12 +7,12 @@ const ORIGIN = E2E_BASE_URL;
 
 test.describe('Security and auth policy checks', () => {
   test('rejects non-university email domains in UI and API', async ({ page, request }) => {
-    await page.goto('/giris');
+    await page.goto('/kayit');
     await page.getByLabel('Üniversite e-postası').fill('ogrenci@gmail.com');
     await page.getByRole('button', { name: 'Kod gönder' }).click();
 
     await expect(page.getByRole('main').getByRole('alert')).toContainText('@ogr.akdeniz.edu.tr');
-    expect(new URL(page.url()).pathname).toBe('/giris');
+    expect(new URL(page.url()).pathname).toBe('/kayit');
 
     const apiResponse = await request.post('/api/auth/email-otp/send-verification-otp', {
       headers: { Origin: ORIGIN },
@@ -30,7 +30,7 @@ test.describe('Security and auth policy checks', () => {
     const email = makeSyntheticEmail('sec-otp');
     const existingIds = await listMailpitMessageIdsFor(email);
 
-    await page.goto('/giris');
+    await page.goto('/kayit');
     await page.getByLabel('Üniversite e-postası').fill(email);
     await page.getByRole('button', { name: 'Kod gönder' }).click();
     await page.waitForURL(/\/dogrula/, { timeout: 15_000 });
@@ -39,20 +39,22 @@ test.describe('Security and auth policy checks', () => {
     const wrongCode = code === '000000' ? '111111' : '000000';
 
     // Wrong OTP code must fail
-    await page.getByLabel('6 haneli giriş kodu').fill(wrongCode);
-    await page.getByRole('button', { name: 'Giriş yap' }).click();
+    await page.getByLabel('6 haneli doğrulama kodu').fill(wrongCode);
+    await page.getByRole('button', { name: 'E-postamı doğrula' }).click();
     await expect(page.getByRole('main').getByRole('alert')).toContainText(
       /Kod geçersiz ya da süresi dolmuş/i,
     );
     expect(new URL(page.url()).pathname).toBe('/dogrula');
 
     // Correct OTP code succeeds
-    await page.getByLabel('6 haneli giriş kodu').fill(code);
-    await page.getByRole('button', { name: 'Giriş yap' }).click();
+    await page.getByLabel('6 haneli doğrulama kodu').fill(code);
+    await page.getByRole('button', { name: 'E-postamı doğrula' }).click();
     await page.waitForURL((url) => !url.pathname.startsWith('/dogrula'), { timeout: 15_000 });
 
     if (new URL(page.url()).pathname.startsWith('/profil/olustur')) {
-      await page.getByLabel('Görünen ad').fill('Güvenlik Testi');
+      await page.getByLabel('Adın ve soyadın').fill('Güvenlik Testi');
+      await page.getByLabel('Şifre', { exact: true }).fill('E2e unique campus password 123!');
+      await page.getByLabel('Şifre tekrar', { exact: true }).fill('E2e unique campus password 123!');
       await page.getByRole('button', { name: 'Profilimi oluştur ve devam et' }).click();
       await page.waitForURL((url) => !url.pathname.startsWith('/profil/olustur'), {
         timeout: 15_000,
@@ -84,7 +86,7 @@ test.describe('Security and auth policy checks', () => {
     expect(first.status()).toBe(200);
 
     // Immediate second request via /giris hits per-address resend throttle -> 429 + UI message
-    await page.goto('/giris');
+    await page.goto('/kayit');
     await page.getByLabel('Üniversite e-postası').fill(email);
 
     const [secondResponse] = await Promise.all([
@@ -190,7 +192,7 @@ test.describe('Platform hardening (headers, redirects, crawlers)', () => {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
       expect(new URL(page.url()).pathname).toBe(path.split('?')[0]);
-      expect(new URL(page.url()).pathname).not.toBe('/giris');
+      expect(new URL(page.url()).pathname).not.toBe('/kayit');
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     });
   }

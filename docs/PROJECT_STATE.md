@@ -1,4 +1,12 @@
-# Project state — 2026-12-06
+# Project state — 2026-12-17
+
+## Password accounts and profile photos (ADR-016)
+- Owner requested a single student-email verification at registration, then password login, forgot-password recovery, signup profile details, profile photos and multiple listing photos.
+- Implemented explicit `/kayit`, `/giris`, `/sifremi-unuttum` and purpose-specific `/dogrula` flows. Existing OTP members set their first password without losing data. Registration OTP is denied once a password is set. Recovery revokes sessions. Direct password signup remains closed.
+- Optional private, moderated profile photos with animal fallback; photo upload/replace/delete, same-campus authorized reads, staff review/audit and additive migration. Full names remain masked. Listing multi-selection retains six-photo cap and refreshes partial uploads.
+- Runtime sender is Hostinger `noreply@kampus360.online`; site is `https://kampus360.online`, old URL redirects. DNS authentication passes, but Microsoft classified a real message as PHISH; inbox delivery remains unresolved.
+- Current verification is recorded in `docs/evidence/PASSWORD_FLOW.md`. Earlier check counts below describe earlier commits.
+
 
 ## Kampüs360 (2026-12-13, ADR-013)
 - Owner request: renamed to Kampüs360; books have no price (FREE giveaway or SWAP), members "Talip ol" (Offer with amount 0, no counters); two-sided handover (`/api/listings/[id]/delivery`, both confirmations => SOLD "Teslim edildi", manual SOLD removed); masked names ("M**** O****", real name never stored) and animal avatars; photo moderation (PENDING until a moderator approves at `/yonetim/fotograflar`). Student e-mail only was already enforced. Supersedes every price/offer/counteroffer/"satıldı" statement below.

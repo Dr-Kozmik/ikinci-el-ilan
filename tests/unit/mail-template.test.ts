@@ -18,6 +18,14 @@ describe('campus verification email', () => {
     expect(mail.html).not.toMatch(/<(?:img|script|form)\b/i);
   });
 
+  it('labels recovery separately without exposing the code in the subject', () => {
+    const mail = campusCodeEmail('012345', 'reset');
+    expect(mail.subject).toBe('Kampüs360 şifre yenileme kodun');
+    expect(mail.subject).not.toContain('012345');
+    expect(mail.text).toContain('Şifreni yenilemek');
+    expect(mail.html).toContain('Şifre yenileme kodun hazır.');
+  });
+
   it.each(['12345', '1234567', '<img/>', '123456\n', 'abcdef', '１２３４５６'])('rejects invalid or injectable codes: %s', code => {
     expect(() => campusCodeEmail(code)).toThrow('Invalid OTP format');
   });

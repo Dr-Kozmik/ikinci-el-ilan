@@ -54,6 +54,7 @@ export const AUDIT_TARGET_TYPES = [
   'REPORT',
   'ACCOUNT_DELETION_REQUEST',
   'LISTING_IMAGE',
+  'PROFILE_PHOTO',
 ] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 

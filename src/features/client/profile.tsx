@@ -29,8 +29,10 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import { ListingGrid, type ListingCardDTO } from '@/components/listing-card';
+import { password as passwordPolicy } from '@/features/auth/policy';
 import { profileInput } from '@/features/profiles/contracts';
 import { maskDisplayName, type AvatarKey } from '@/features/profiles/identity';
+import { ProfilePhotoEditor } from './profile-photo';
 import { AvatarBadge, AvatarPicker } from './avatar';
 import { ClientError, request } from './api';
 import { useResource } from './resource';
@@ -38,6 +40,8 @@ import { useResource } from './resource';
 export type ProfileDTO = {
   displayName: string;
   avatar: AvatarKey;
+  photoId?: string | null;
+  photoStatus?: string;
   departmentId: string | null;
   department: { name: string } | null;
   university: { name: string };
@@ -52,6 +56,7 @@ export type PublicProfileDTO = {
   userId: string;
   displayName: string;
   avatar: string;
+  photoUrl?: string | null;
   universityName: string;
   departmentName: string | null;
   isSelf: boolean;
@@ -68,13 +73,18 @@ export function ProfileOnboardingForm({
   departments,
   nextPath,
   onCreated,
+  needsPassword = true,
 }: {
   departments: DepartmentOption[];
   nextPath: string;
   onCreated?: (profile: ProfileDTO) => void;
+  needsPassword?: boolean;
 }) {
   const router = useRouter();
   const departmentSelectId = useId();
+  const [password, setPassword] = useState('');
+  const [repeatPassword, setRepeatPassword] = useState('');
+  const [passwordSaved, setPasswordSaved] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [avatar, setAvatar] = useState<AvatarKey>('CAT');
   const [departmentId, setDepartmentId] = useState('');
@@ -94,8 +104,14 @@ export function ProfileOnboardingForm({
       return;
     }
 
+    if (needsPassword && !passwordSaved && (!passwordPolicy.safeParse(password).success || password !== repeatPassword)) { setError('En az 10 karakterlik iki aynı şifre gir.'); return; }
     setBusy(true);
     try {
+      if (needsPassword && !passwordSaved) {
+        try { await request('/api/auth/set-password', { method: 'POST', body: JSON.stringify({ newPassword: password }) }); }
+        catch (e) { if (!(e instanceof ClientError && e.code === 'PASSWORD_EXISTS')) throw e; }
+        setPasswordSaved(true); setPassword(''); setRepeatPassword('');
+      }
       const created = await request<ProfileDTO>('/api/profile', {
         method: 'POST',
         body: JSON.stringify(parsed.data),
@@ -140,6 +156,10 @@ export function ProfileOnboardingForm({
       </div>
 
       <form onSubmit={handleSubmit} className="grid gap-4">
+        {needsPassword && !passwordSaved && <>
+          <Input label="Şifre" name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} hint="En az 10 karakter. Sonraki girişlerde bu şifreyi kullanacaksın." />
+          <Input label="Şifre tekrar" name="passwordConfirmation" type="password" autoComplete="new-password" required value={repeatPassword} onChange={e => setRepeatPassword(e.target.value)} />
+        </>}
         <Input
           label="Adın ve soyadın"
           name="displayName"
@@ -327,7 +347,7 @@ export function ProfileWorkspace({
         <div className="grid content-start gap-6">
           <Card className="grid gap-5">
             <div className="flex items-start gap-4">
-              <AvatarBadge value={profile.avatar} />
+              <AvatarBadge value={profile.avatar} photoUrl={profile.photoId ? `/api/profiles/${userId}/photo?v=${profile.photoId}` : null} />
               <div className="min-w-0">
                 <h2 className="break-words text-xl font-extrabold tracking-tight">{profile.displayName}</h2>
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--muted)]">
@@ -365,6 +385,7 @@ export function ProfileWorkspace({
             </div>
           </Card>
 
+          <Card className="grid gap-4"><ProfilePhotoEditor userId={userId} avatar={profile.avatar} photoId={profile.photoId} photoStatus={profile.photoStatus} onUpdated={(photoId, photoStatus) => setProfile({ ...profile, photoId, photoStatus })} /></Card>
           <Card className="grid gap-4">
             <div>
               <h2 className="text-lg font-extrabold tracking-tight">Profil bilgilerini düzenle</h2>
@@ -584,7 +605,7 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
 
       <Card className="mb-8 flex flex-wrap items-start justify-between gap-6">
         <div className="flex min-w-0 items-start gap-4">
-          <AvatarBadge value={profile.avatar} size="lg" />
+          <AvatarBadge value={profile.avatar} photoUrl={profile.photoUrl} size="lg" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="break-words text-2xl font-extrabold tracking-tight md:text-3xl">

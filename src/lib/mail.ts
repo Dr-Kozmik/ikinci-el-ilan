@@ -3,9 +3,9 @@ import nodemailer from 'nodemailer';
 import { campusEmail } from '@/features/auth/policy';
 import { campusCodeEmail } from './mail-template';
 
-export async function sendCampusCode(email: string, otp: string) {
+export async function sendCampusCode(email: string, otp: string, purpose: 'verification' | 'reset' = 'verification') {
   const to = campusEmail.parse(email);
-  const message = campusCodeEmail(otp);
+  const message = campusCodeEmail(otp, purpose);
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT);
   const from = process.env.SMTP_FROM;

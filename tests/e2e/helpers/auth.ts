@@ -29,10 +29,10 @@ export async function loginWithOtp(
   options: LoginWithOtpOptions,
 ): Promise<LoginWithOtpResult> {
   const { email, displayName, departmentName, nextPath } = options;
-  const loginUrl = nextPath ? `/giris?next=${encodeURIComponent(nextPath)}` : '/giris';
+  const loginUrl = nextPath ? `/kayit?next=${encodeURIComponent(nextPath)}` : '/kayit';
 
   await page.goto(loginUrl);
-  await expect(page.getByRole('heading', { name: 'Kampüse giriş' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kampüs360’a üye ol' })).toBeVisible();
 
   const existingIds = await listMailpitMessageIdsFor(email);
   await page.getByLabel('Üniversite e-postası').fill(email);
@@ -41,8 +41,8 @@ export async function loginWithOtp(
   await page.waitForURL(/\/dogrula/, { timeout: 15_000 });
   const { code } = await waitForOtpCode(email, { excludeIds: existingIds });
 
-  await page.getByLabel('6 haneli giriş kodu').fill(code);
-  await page.getByRole('button', { name: 'Giriş yap' }).click();
+  await page.getByLabel('6 haneli doğrulama kodu').fill(code);
+  await page.getByRole('button', { name: 'E-postamı doğrula' }).click();
 
   await page.waitForURL((url) => !url.pathname.startsWith('/dogrula'), { timeout: 15_000 });
 
@@ -50,7 +50,9 @@ export async function loginWithOtp(
     await expect(
       page.getByRole('heading', { name: 'Kampüs profilini oluştur' }),
     ).toBeVisible();
-    await page.getByLabel('Görünen ad').fill(displayName);
+    await page.getByLabel('Adın ve soyadın').fill(displayName);
+    await page.getByLabel('Şifre', { exact: true }).fill('E2e unique campus password 123!');
+    await page.getByLabel('Şifre tekrar', { exact: true }).fill('E2e unique campus password 123!');
     if (departmentName) {
       const deptSelect = page.locator('select[name="departmentId"]');
       const option = deptSelect.locator('option', { hasText: departmentName });
