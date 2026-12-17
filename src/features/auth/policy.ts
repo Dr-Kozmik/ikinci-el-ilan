@@ -16,12 +16,18 @@ export const verifyCodeBody = z.strictObject({ email: campusEmail, otp: z.string
 export const password = z.string().min(10, 'Şifren en az 10 karakter olmalı.').max(128);
 export const passwordLoginBody = z.strictObject({ email: campusEmail, password });
 export const passwordSetupBody = z.strictObject({ newPassword: password });
+export const passwordChangeBody = z.strictObject({
+  currentPassword: z.string().min(1, 'Mevcut şifreni gir.').max(128),
+  newPassword: password,
+  revokeOtherSessions: z.boolean().optional(),
+});
 export const resetRequestBody = z.strictObject({ email: campusEmail });
 export const resetPasswordBody = z.strictObject({ email: campusEmail, otp: z.string().regex(/^\d{6}$/), password });
 
 const endpoints = new Map([
   ['POST /api/auth/sign-in/email', 'login'],
   ['POST /api/auth/set-password', 'setup'],
+  ['POST /api/auth/change-password', 'change-password'],
   ['POST /api/auth/email-otp/request-password-reset', 'reset-send'],
   ['POST /api/auth/email-otp/reset-password', 'reset-verify'],
   ['POST /api/auth/email-otp/send-verification-otp', 'send'],

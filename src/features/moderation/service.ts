@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { assertModerator, type Actor } from '@/lib/permissions';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { discardStoredListingFile, discardStoredListingImage } from '@/lib/storage';
 import { applyListingModeration } from '@/features/admin/listings';
 import { hidePost, hideTopic } from '@/features/forum/moderation';
 import { createNotification } from '@/features/notifications/service';
@@ -277,7 +278,10 @@ export async function reviewReport(actor: Actor, id: string, input: unknown): Pr
     }
   }
 
-  return db.$transaction(async (tx) => {
+  const deletedStorageKeys: string[] = [];
+  const deletedFileStorageKeys: string[] = [];
+
+  const result = await db.$transaction(async (tx): Promise<ReviewReportResultDTO> => {
     const report = await loadReport(tx, actor, id);
     assertOpenForWork(report.status);
     const target = reportTargetOf(report);
@@ -299,7 +303,12 @@ export async function reviewReport(actor: Actor, id: string, input: unknown): Pr
 
     switch (action) {
       case 'HIDE_LISTING':
-        await applyListingModeration(tx, actor, target.id, 'HIDE', reason, { reportId: report.id, allowNoop: true });
+        await applyListingModeration(tx, actor, target.id, 'HIDE', reason, {
+          reportId: report.id,
+          allowNoop: true,
+          deletedStorageKeys,
+          deletedFileStorageKeys,
+        });
         break;
       case 'VIEW_CONVERSATION': {
         const rows = await tx.message.findMany({
@@ -371,4 +380,13 @@ export async function reviewReport(actor: Actor, id: string, input: unknown): Pr
 
     return { ok: true, status: nextStatus, ...(messages ? { messages } : {}) };
   });
+
+  if (deletedStorageKeys.length > 0) {
+    await Promise.all(deletedStorageKeys.map((key) => discardStoredListingImage(key)));
+  }
+  if (deletedFileStorageKeys.length > 0) {
+    await Promise.all(deletedFileStorageKeys.map((key) => discardStoredListingFile(key)));
+  }
+
+  return result;
 }

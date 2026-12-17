@@ -1,32 +1,45 @@
 import { z } from 'zod';
+import { parseCategoryParam, type ListingCategoryValue } from '@/features/listings/categories';
 import {
-  listingCategorySchema,
   listingConditionSchema,
+  listingFileKindSchema,
+  listingMaterialTypeSchema,
   marketplaceIdSchema,
   paginationSchema,
-  priceKurusSchema,
-  priceModeSchema,
 } from '@/features/listings/contracts';
 
-const queryPriceSchema = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
-  .pipe(priceKurusSchema);
+const categoryParamSchema = z
+  .string()
+  .trim()
+  .transform((value, ctx): ListingCategoryValue => {
+    const parsed = parseCategoryParam(value);
+    if (!parsed) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Geçersiz kategori.',
+      });
+      return z.NEVER;
+    }
+    return parsed;
+  });
 
-export const listingSearchSortSchema = z.enum(['newest', 'price-asc', 'price-desc']);
+export const listingSearchSortSchema = z.enum(['newest']);
 
-export const searchListingsSchema = paginationSchema.extend({
-  q: z.string().trim().max(120).optional(),
-  category: listingCategorySchema.optional(),
-  department: marketplaceIdSchema.optional(),
-  course: marketplaceIdSchema.optional(),
-  condition: listingConditionSchema.optional(),
-  /** FREE (karşılıksız) or SWAP (takas), ADR-013. */
-  mode: priceModeSchema.optional(),
-  min: queryPriceSchema.optional(),
-  max: queryPriceSchema.optional(),
-  sort: listingSearchSortSchema.default('newest'),
-}).refine(({ min, max }) => min === undefined || max === undefined || min <= max, {
-  path: ['max'],
-  message: 'En yüksek fiyat, en düşük fiyattan az olamaz.',
-});
+export const searchListingsSchema = paginationSchema
+  .extend({
+    q: z.string().trim().max(120).optional(),
+    category: categoryParamSchema.optional(),
+    kategori: categoryParamSchema.optional(),
+    department: marketplaceIdSchema.optional(),
+    course: marketplaceIdSchema.optional(),
+    materialType: listingMaterialTypeSchema.optional(),
+    condition: listingConditionSchema.optional(),
+    fileKind: listingFileKindSchema.optional(),
+    sort: listingSearchSortSchema.default('newest'),
+  })
+  .transform(({ kategori, category, ...rest }) => ({
+    ...rest,
+    category: category ?? kategori,
+  }));
 
 export type ListingSearchInput = z.input<typeof searchListingsSchema>;

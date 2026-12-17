@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import type { OfferStatus } from '@/generated/prisma/client';
+import type {
+  ContentModerationStatus,
+  ListingCategory,
+  ListingMaterialType,
+  ListingStatus,
+  OfferStatus,
+} from '@/generated/prisma/client';
 
 export const offerIdSchema = z
   .string()
@@ -39,9 +45,19 @@ export const offerActionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
+export const offerDirectionSchema = z.enum(['incoming', 'outgoing']);
+
+export const listOwnOffersSchema = z.strictObject({
+  direction: offerDirectionSchema.default('incoming'),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().min(1).max(200).optional(),
+});
+
 export type CreateOfferInput = z.input<typeof createOfferSchema>;
 export type CounterOfferInput = z.input<typeof counterOfferSchema>;
 export type OfferActionInput = z.input<typeof offerActionSchema>;
+export type OfferDirection = z.infer<typeof offerDirectionSchema>;
+export type ListOwnOffersInput = z.input<typeof listOwnOffersSchema>;
 
 export type OfferDTO = {
   id: string;
@@ -55,4 +71,53 @@ export type OfferDTO = {
   status: OfferStatus;
   createdAt: string;
   updatedAt: string;
+};
+
+export type OwnOfferListingDTO = {
+  id: string;
+  title: string;
+  status: ListingStatus;
+  moderationStatus: ContentModerationStatus;
+  category: ListingCategory;
+  materialType: ListingMaterialType;
+  isAvailable: boolean;
+};
+
+export type OwnOfferCounterpartyDTO = {
+  userId: string;
+  displayName: string;
+  avatar: string;
+  photoUrl: string | null;
+};
+
+export type OwnOfferItemDTO = {
+  id: string;
+  listingId: string;
+  conversationId: string;
+  status: OfferStatus;
+  direction: OfferDirection;
+  createdAt: string;
+  updatedAt: string;
+  deliveredAt: string | null;
+  receivedAt: string | null;
+  listing: OwnOfferListingDTO;
+  counterparty: OwnOfferCounterpartyDTO;
+  canAccept: boolean;
+  canReject: boolean;
+  canWithdraw: boolean;
+  canCancel: boolean;
+};
+
+export type OwnOfferCountsDTO = {
+  incoming: number;
+  outgoing: number;
+  incomingPending: number;
+  outgoingPending: number;
+};
+
+export type OwnOffersPageDTO = {
+  direction: OfferDirection;
+  items: OwnOfferItemDTO[];
+  nextCursor: string | null;
+  counts: OwnOfferCountsDTO;
 };

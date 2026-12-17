@@ -4,7 +4,7 @@ import { writeAudit } from '@/lib/audit';
 import { db, lockListing } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { assertAdmin, assertModerator, type Actor } from '@/lib/permissions';
-import { discardStoredListingImage } from '@/lib/storage';
+import { discardStoredListingFile, discardStoredListingImage } from '@/lib/storage';
 import { createNotification } from '@/features/notifications/service';
 import { ACTIVE_REPORT_STATUSES } from '@/features/moderation/contracts';
 import { buildListingSnapshot } from '@/features/moderation/snapshots';
@@ -73,6 +73,8 @@ type ListingModerationOptions = {
   allowNoop?: boolean;
   /** Optional sink collecting storage keys of deleted PROPOSED images to discard after commit. */
   deletedStorageKeys?: string[];
+  /** Optional sink collecting storage keys of deleted PROPOSED files to discard after commit. */
+  deletedFileStorageKeys?: string[];
 };
 
 /**
@@ -96,6 +98,7 @@ export async function applyListingModeration(
       title: true,
       description: true,
       category: true,
+      materialType: true,
       condition: true,
       courseId: true,
       priceMode: true,
@@ -152,6 +155,23 @@ export async function applyListingModeration(
       where: { listingId: listing.id, revisionState: 'PROPOSED_DELETE' },
       data: { revisionState: 'LIVE', pendingSubmissionId: null },
     });
+
+    const proposedFiles = await tx.listingFile.findMany({
+      where: { listingId: listing.id, revisionState: 'PROPOSED' },
+      select: { id: true, storageKey: true },
+    });
+    if (proposedFiles.length > 0) {
+      await tx.listingFile.deleteMany({
+        where: { id: { in: proposedFiles.map((file) => file.id) } },
+      });
+      if (options.deletedFileStorageKeys) {
+        for (const file of proposedFiles) options.deletedFileStorageKeys.push(file.storageKey);
+      }
+    }
+    await tx.listingFile.updateMany({
+      where: { listingId: listing.id, revisionState: 'PROPOSED_DELETE' },
+      data: { revisionState: 'LIVE', pendingSubmissionId: null },
+    });
   } else {
     if (listing.status !== 'HIDDEN') throw new AppError('NOT_HIDDEN', 'İlan gizli değil.', 409);
     const lastHide = await tx.auditLog.findFirst({
@@ -195,16 +215,25 @@ export async function applyListingModeration(
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
       select: { id: true },
     });
+    const liveFiles = await tx.listingFile.findMany({
+      where: { listingId: listing.id, revisionState: 'LIVE' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
     const snapshot = buildListingSnapshot(
       {
         title: listing.title,
         description: listing.description,
         category: listing.category,
+        materialType: listing.materialType,
         condition: listing.condition,
         courseId: listing.courseId,
         priceMode: listing.priceMode,
       },
-      { imageIds: liveImages.map((img) => img.id) },
+      {
+        imageIds: liveImages.map((img) => img.id),
+        fileIds: liveFiles.map((file) => file.id),
+      },
     );
 
     const created = await tx.moderationSubmission.create({
@@ -267,11 +296,18 @@ export async function moderateAdminListing(actor: Actor, listingId: string, inpu
   const { action, reason } = moderateListingSchema.parse(input);
   if (action === 'RESTORE') assertAdmin(actor);
   const deletedStorageKeys: string[] = [];
+  const deletedFileStorageKeys: string[] = [];
   const result = await db.$transaction((tx) =>
-    applyListingModeration(tx, actor, listingId, action, reason, { deletedStorageKeys }),
+    applyListingModeration(tx, actor, listingId, action, reason, {
+      deletedStorageKeys,
+      deletedFileStorageKeys,
+    }),
   );
   if (deletedStorageKeys.length > 0) {
     await Promise.all(deletedStorageKeys.map((key) => discardStoredListingImage(key)));
+  }
+  if (deletedFileStorageKeys.length > 0) {
+    await Promise.all(deletedFileStorageKeys.map((key) => discardStoredListingFile(key)));
   }
   return result;
 }

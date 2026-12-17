@@ -4,7 +4,8 @@ import { writeAudit } from '@/lib/audit';
 import { db, lockForumTopic, lockListing, lockModerationSubmission } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { assertModerator, type Actor } from '@/lib/permissions';
-import { discardStoredListingImage } from '@/lib/storage';
+import { discardStoredListingFile, discardStoredListingImage } from '@/lib/storage';
+import { LISTING_CATEGORIES, type ListingCategoryValue } from '@/features/listings/categories';
 import { parseForumTopicSnapshot, parseListingSnapshot } from '@/features/moderation/snapshots';
 import { createNotification } from '@/features/notifications/service';
 import { decodeCursor, encodeCursor, type KeysetBoundary } from './cursor';
@@ -19,10 +20,17 @@ import {
   type ModerationQueuePageDTO,
   type ModerationSubmissionDetailDTO,
   type ModerationSubmissionDiffFieldDTO,
+  type ModerationSubmissionFileDTO,
   type ModerationSubmissionImageDTO,
   type ModerationSubmissionTargetCurrentDTO,
   type RemoveContentResultDTO,
 } from './moderation-contracts';
+
+const LISTING_CATEGORY_SET = new Set<string>(LISTING_CATEGORIES);
+
+function isListingCategory(value: string): value is ListingCategoryValue {
+  return LISTING_CATEGORY_SET.has(value);
+}
 
 const personSelect = {
   select: { id: true, name: true, profile: { select: { displayName: true } } },
@@ -115,15 +123,15 @@ export async function listModerationQueue(actor: Actor, rawInput: unknown): Prom
     if (target === 'FORUM_TOPIC') {
       andFilters.push({ topic: { is: { categoryId } } });
     } else if (target === 'LISTING') {
-      if (categoryId === 'BOOK') {
-        andFilters.push({ listing: { is: { category: 'BOOK' } } });
+      if (isListingCategory(categoryId)) {
+        andFilters.push({ listing: { is: { category: categoryId } } });
       } else {
         andFilters.push({ id: { in: [] } });
       }
-    } else if (categoryId === 'BOOK') {
+    } else if (isListingCategory(categoryId)) {
       andFilters.push({
         OR: [
-          { target: 'LISTING', listing: { is: { category: 'BOOK' } } },
+          { target: 'LISTING', listing: { is: { category: categoryId } } },
           { target: 'FORUM_TOPIC', topic: { is: { categoryId } } },
         ],
       });
@@ -275,7 +283,9 @@ export async function getModerationSubmission(
           title: true,
           description: true,
           category: true,
+          materialType: true,
           condition: true,
+          rightsConfirmedAt: true,
           courseId: true,
           priceMode: true,
           status: true,
@@ -298,6 +308,17 @@ export async function getModerationSubmission(
               id: true,
               order: true,
               moderationStatus: true,
+              revisionState: true,
+            },
+          },
+          files: {
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: {
+              id: true,
+              originalName: true,
+              mimeType: true,
+              sizeBytes: true,
+              fileKind: true,
               revisionState: true,
             },
           },
@@ -349,6 +370,7 @@ export async function getModerationSubmission(
   let targetCurrent: ModerationSubmissionTargetCurrentDTO | null = null;
   const diff: ModerationSubmissionDiffFieldDTO[] = [];
   let images: ModerationSubmissionImageDTO[] = [];
+  let files: ModerationSubmissionFileDTO[] = [];
   let parsedSnapshot: ModerationSubmissionDetailDTO['submission']['snapshot'];
 
   if (row.target === 'LISTING') {
@@ -367,7 +389,9 @@ export async function getModerationSubmission(
         title: live.title,
         description: live.description,
         category: live.category,
+        materialType: live.materialType,
         condition: live.condition,
+        rightsConfirmedAt: live.rightsConfirmedAt ? live.rightsConfirmedAt.toISOString() : null,
         courseId: live.courseId,
         courseCode: live.course?.code ?? null,
         courseName: live.course?.name ?? null,
@@ -387,6 +411,15 @@ export async function getModerationSubmission(
         moderationStatus: img.moderationStatus,
         revisionState: img.revisionState,
       }));
+      files = live.files.map((file) => ({
+        id: file.id,
+        originalName: file.originalName,
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+        fileKind: file.fileKind,
+        downloadUrl: `/api/listings/${live.id}/files/${file.id}`,
+        revisionState: file.revisionState,
+      }));
 
       if (row.kind === 'EDIT' && snap) {
         if (live.title !== snap.title) {
@@ -397,6 +430,14 @@ export async function getModerationSubmission(
         }
         if (live.category !== snap.category) {
           diff.push({ field: 'category', label: 'Kategori', before: live.category, after: snap.category });
+        }
+        if (live.materialType !== snap.materialType) {
+          diff.push({
+            field: 'materialType',
+            label: 'Materyal tipi',
+            before: live.materialType,
+            after: snap.materialType,
+          });
         }
         if (live.condition !== snap.condition) {
           diff.push({ field: 'condition', label: 'Durum', before: live.condition, after: snap.condition });
@@ -431,6 +472,24 @@ export async function getModerationSubmission(
             label: 'Görseller',
             before: liveImageIds.length > 0 ? liveImageIds.join(', ') : null,
             after: snap.imageIds.length > 0 ? snap.imageIds.join(', ') : null,
+          });
+        }
+        const liveFileIds = live.files
+          .filter((file) => file.revisionState !== 'PROPOSED')
+          .map((file) => file.id);
+        const filesChanged =
+          (snap.proposedFileIds && snap.proposedFileIds.length > 0) ||
+          (snap.deletedFileIds && snap.deletedFileIds.length > 0) ||
+          liveFileIds.join(',') !== snap.fileIds.join(',');
+        if (filesChanged) {
+          const fileNameById = new Map(live.files.map((file) => [file.id, file.originalName]));
+          const formatFileList = (ids: string[]) =>
+            ids.length > 0 ? ids.map((fileId) => fileNameById.get(fileId) ?? fileId).join(', ') : null;
+          diff.push({
+            field: 'files',
+            label: 'Dosyalar',
+            before: formatFileList(liveFileIds),
+            after: formatFileList(snap.fileIds),
           });
         }
       }
@@ -506,6 +565,7 @@ export async function getModerationSubmission(
     targetCurrent,
     diff,
     images,
+    files,
     history: historyRows.map((entry) => ({
       id: entry.id,
       kind: entry.kind,
@@ -529,6 +589,7 @@ export async function approveSubmission(
   const { expectedRevision } = approveSubmissionSchema.parse(rawInput);
   const id = parseSubmissionId(submissionId);
   const deletedStorageKeys: string[] = [];
+  const deletedFileStorageKeys: string[] = [];
 
   const result = await db.$transaction(async (tx) => {
     const ref = await tx.moderationSubmission.findFirst({
@@ -633,12 +694,25 @@ export async function approveSubmission(
         const snap = parseListingSnapshot(submission.snapshot);
         if (!snap) throw new AppError('INVALID_SNAPSHOT', 'Gönderim verisi geçersiz.', 409);
 
+        if (snap.materialType === 'DIGITAL') {
+          const remainingFiles = await tx.listingFile.count({
+            where: {
+              listingId: listing.id,
+              revisionState: { in: ['LIVE', 'PROPOSED'] },
+            },
+          });
+          if (remainingFiles < 1) {
+            throw new AppError('INVALID_SNAPSHOT', 'Dijital ilanda en az 1 dosya bulunmalı.', 409);
+          }
+        }
+
         await tx.listing.update({
           where: { id: listing.id },
           data: {
             title: snap.title,
             description: snap.description,
             category: snap.category,
+            materialType: snap.materialType,
             condition: snap.condition,
             courseId: snap.courseId,
             priceMode: snap.priceMode,
@@ -666,6 +740,25 @@ export async function approveSubmission(
             moderationStatus: 'APPROVED',
             reviewedAt: now,
             reviewedById: actor.userId,
+          },
+        });
+
+        const toDeleteFiles = await tx.listingFile.findMany({
+          where: { listingId: listing.id, revisionState: 'PROPOSED_DELETE' },
+          select: { id: true, storageKey: true },
+        });
+        if (toDeleteFiles.length > 0) {
+          await tx.listingFile.deleteMany({
+            where: { id: { in: toDeleteFiles.map((file) => file.id) } },
+          });
+          for (const file of toDeleteFiles) deletedFileStorageKeys.push(file.storageKey);
+        }
+
+        await tx.listingFile.updateMany({
+          where: { listingId: listing.id, revisionState: 'PROPOSED' },
+          data: {
+            revisionState: 'LIVE',
+            pendingSubmissionId: null,
           },
         });
 
@@ -765,6 +858,9 @@ export async function approveSubmission(
   if (deletedStorageKeys.length > 0) {
     await Promise.all(deletedStorageKeys.map((key) => discardStoredListingImage(key)));
   }
+  if (deletedFileStorageKeys.length > 0) {
+    await Promise.all(deletedFileStorageKeys.map((key) => discardStoredListingFile(key)));
+  }
 
   return result;
 }
@@ -778,6 +874,7 @@ export async function rejectSubmission(
   const { expectedRevision, reason, internalNote } = rejectSubmissionSchema.parse(rawInput);
   const id = parseSubmissionId(submissionId);
   const deletedStorageKeys: string[] = [];
+  const deletedFileStorageKeys: string[] = [];
 
   const result = await db.$transaction(async (tx) => {
     const ref = await tx.moderationSubmission.findFirst({
@@ -862,7 +959,7 @@ export async function rejectSubmission(
         notifBody = `İlanın reddedildi: ${reason}`;
         notifHref = '/profil/ilanlarim?tab=rejected';
       } else {
-        // EDIT rejection: leave the live Listing untouched, clean up proposed image changes.
+        // EDIT rejection: leave the live Listing untouched, clean up proposed image and file changes.
         const proposedImages = await tx.listingImage.findMany({
           where: { listingId: listing.id, revisionState: 'PROPOSED' },
           select: { id: true, storageKey: true },
@@ -877,6 +974,22 @@ export async function rejectSubmission(
           where: { listingId: listing.id, revisionState: 'PROPOSED_DELETE' },
           data: { revisionState: 'LIVE', pendingSubmissionId: null },
         });
+
+        const proposedFiles = await tx.listingFile.findMany({
+          where: { listingId: listing.id, revisionState: 'PROPOSED' },
+          select: { id: true, storageKey: true },
+        });
+        if (proposedFiles.length > 0) {
+          await tx.listingFile.deleteMany({
+            where: { id: { in: proposedFiles.map((file) => file.id) } },
+          });
+          for (const file of proposedFiles) deletedFileStorageKeys.push(file.storageKey);
+        }
+        await tx.listingFile.updateMany({
+          where: { listingId: listing.id, revisionState: 'PROPOSED_DELETE' },
+          data: { revisionState: 'LIVE', pendingSubmissionId: null },
+        });
+
         notifTitle = 'Düzenlemen reddedildi';
         notifBody = `Düzenlemen reddedildi: ${reason}`;
         notifHref = `/ilan/${listing.id}/duzenle`;
@@ -955,6 +1068,9 @@ export async function rejectSubmission(
   if (deletedStorageKeys.length > 0) {
     await Promise.all(deletedStorageKeys.map((key) => discardStoredListingImage(key)));
   }
+  if (deletedFileStorageKeys.length > 0) {
+    await Promise.all(deletedFileStorageKeys.map((key) => discardStoredListingFile(key)));
+  }
 
   return result;
 }
@@ -963,6 +1079,7 @@ export async function removeContent(actor: Actor, rawInput: unknown): Promise<Re
   assertModerator(actor);
   const { target, id, reason } = removeContentSchema.parse(rawInput);
   const deletedStorageKeys: string[] = [];
+  const deletedFileStorageKeys: string[] = [];
 
   const result = await db.$transaction(async (tx) => {
     const now = new Date();
@@ -1007,6 +1124,21 @@ export async function removeContent(actor: Actor, rawInput: unknown): Promise<Re
         for (const img of proposedImages) deletedStorageKeys.push(img.storageKey);
       }
       await tx.listingImage.updateMany({
+        where: { listingId: listing.id, revisionState: 'PROPOSED_DELETE' },
+        data: { revisionState: 'LIVE', pendingSubmissionId: null },
+      });
+
+      const proposedFiles = await tx.listingFile.findMany({
+        where: { listingId: listing.id, revisionState: 'PROPOSED' },
+        select: { id: true, storageKey: true },
+      });
+      if (proposedFiles.length > 0) {
+        await tx.listingFile.deleteMany({
+          where: { id: { in: proposedFiles.map((file) => file.id) } },
+        });
+        for (const file of proposedFiles) deletedFileStorageKeys.push(file.storageKey);
+      }
+      await tx.listingFile.updateMany({
         where: { listingId: listing.id, revisionState: 'PROPOSED_DELETE' },
         data: { revisionState: 'LIVE', pendingSubmissionId: null },
       });
@@ -1170,6 +1302,9 @@ export async function removeContent(actor: Actor, rawInput: unknown): Promise<Re
 
   if (deletedStorageKeys.length > 0) {
     await Promise.all(deletedStorageKeys.map((key) => discardStoredListingImage(key)));
+  }
+  if (deletedFileStorageKeys.length > 0) {
+    await Promise.all(deletedFileStorageKeys.map((key) => discardStoredListingFile(key)));
   }
 
   return result;

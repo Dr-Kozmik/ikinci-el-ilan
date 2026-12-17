@@ -111,13 +111,15 @@ export type ListingSignificantFields = {
   title: string;
   description: string;
   category: string;
-  condition: string;
+  materialType?: string;
+  condition: string | null;
   courseId: string | null;
 };
 
 /**
- * Spec §3: Significant listing fields are title, description, category, courseId, condition (plus any image change).
- * Non-significant fields (e.g., priceMode / handover note) apply directly without re-moderation.
+ * Spec §3 & Redesign §4: Significant listing fields are title, description, category, materialType,
+ * courseId, condition (plus any image or digital file change).
+ * Non-significant fields (e.g., handover note) apply directly without re-moderation.
  */
 export function isSignificantListingEdit(
   before: ListingSignificantFields,
@@ -127,6 +129,7 @@ export function isSignificantListingEdit(
     before.title !== after.title ||
     before.description !== after.description ||
     before.category !== after.category ||
+    (before.materialType ?? 'PHYSICAL') !== (after.materialType ?? 'PHYSICAL') ||
     before.condition !== after.condition ||
     before.courseId !== after.courseId
   );
