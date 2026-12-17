@@ -5,6 +5,7 @@ import { SearchBox, SearchForm } from "./search-box";
 import { HeaderNavigation, MobileNavigation, PrimaryNavigation } from "./shell-navigation";
 import { SiteFooter } from "./site-footer";
 import { PageContainer } from "./ui/page-container";
+import { BrandWordmark } from "./brand-wordmark";
 
 export type ShellProps = { children: ReactNode };
 
@@ -15,7 +16,7 @@ export function Shell({ children }: ShellProps) {
       <header className="campus-header">
         <PageContainer className="campus-header__body">
           <Link href="/" className="campus-wordmark" aria-label="Kampüs360 ana sayfa">
-            Kampüs<span>360</span>
+            <BrandWordmark />
           </Link>
           <PrimaryNavigation />
           <Suspense fallback={<SearchForm />}>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageContainer } from "./ui/page-container";
+import { BrandWordmark } from "./brand-wordmark";
 
 export const FOOTER_LINKS = [
   { href: "/hakkimizda", label: "Hakkımızda" },
@@ -18,7 +19,7 @@ export function SiteFooter() {
         <div className="campus-site-footer__top">
           <div className="campus-site-footer__brand">
             <Link href="/" className="campus-site-footer__wordmark">
-              Kampüs<span>360</span>
+              <BrandWordmark />
             </Link>
             <p className="campus-site-footer__slogan">Sende durmasın, geleceğe ulaşsın.</p>
           </div>

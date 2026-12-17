@@ -10,8 +10,8 @@ const EVIDENCE = path.resolve(process.cwd(), 'artifacts/e2e-evidence');
 const GATED = ['/mesajlar', '/bildirimler', '/ilan/yeni', '/profil', '/kaydedilenler', '/ayarlar', '/profil/ilanlarim', '/profil/talepler', '/forum/yeni'];
 const VIEWPORTS = [{ width: 360, height: 780 }, { width: 1440, height: 900 }];
 const MOBILE_LABELS = ['Keşfet', 'Forum', 'İlan paylaş', 'Mesajlar', 'Profil'];
-const GUEST_HEADER_LABELS = ['Favoriler', 'Bildirimler', 'Giriş yap', 'Kayıt ol', 'İlan paylaş'];
-const GUEST_HEADER_HREFS = ['/kaydedilenler', '/bildirimler', '/giris', '/kayit', '/ilan/yeni'];
+const GUEST_HEADER_LABELS = ['Giriş yap', 'Kayıt ol', 'İlan paylaş'];
+const GUEST_HEADER_HREFS = ['/giris', '/kayit', '/ilan/yeni'];
 
 /** Both bars are always in the DOM (CSS hides one per breakpoint), so they are compared regardless of viewport. */
 async function navSnapshot(page: Page) {

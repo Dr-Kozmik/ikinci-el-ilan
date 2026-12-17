@@ -118,7 +118,7 @@ body {
 
 .campus-header__body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   grid-template-areas: "logo actions" "search search";
   align-items: center;
   row-gap: 6px;
@@ -142,6 +142,13 @@ body {
 
 .campus-wordmark span {
   color: var(--accent-ink);
+}
+
+.campus-wordmark__mark {
+  display: block;
+  width: auto;
+  height: 0.78em;
+  margin-left: 0.06em;
 }
 
 .campus-primary-nav {
@@ -226,9 +233,15 @@ body {
 
 .campus-header-nav {
   grid-area: actions;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Guests on small screens: sign-in stays visible; sign-up hides only where both would crowd the wordmark. */
+@media (max-width: 22.4375rem) {
+  .campus-header-nav .campus-header-nav__guest-signup { display: none; }
 }
 
 .campus-header-nav__icon {
@@ -457,6 +470,8 @@ body {
 }
 
 .campus-site-footer__wordmark {
+  display: inline-flex;
+  align-items: center;
   color: var(--navy);
   font-size: 1.25rem;
   font-weight: 850;
@@ -467,6 +482,8 @@ body {
 .campus-site-footer__wordmark span {
   color: var(--accent-ink);
 }
+
+.campus-site-footer__wordmark .campus-wordmark__mark { height: 0.8em; }
 
 .campus-site-footer__slogan {
   color: var(--muted);

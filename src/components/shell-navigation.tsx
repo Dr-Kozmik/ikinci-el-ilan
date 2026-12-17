@@ -56,7 +56,7 @@ const mobileItems = [explore, forum, publish, messages, profile] as const;
 /** Exposed for unit tests: destinations offered by each navigation bar in order. */
 export const navigationHrefs = {
   primary: primaryItems.map((item) => item.href),
-  guestHeader: [favorites.href, notifications.href, "/giris", "/kayit", publish.href] as const,
+  guestHeader: ["/giris", "/kayit", publish.href] as const,
   memberHeader: [favorites.href, messages.href, notifications.href, profile.href, publish.href] as const,
   mobile: mobileItems.map((item) => item.href),
 };
@@ -417,27 +417,11 @@ export function HeaderNavigationLinks({
 
   return (
     <nav aria-label="Hesap ve ilanlar" className="campus-header-nav">
-      <Link
-        href={favorites.href}
-        aria-label={favorites.label}
-        aria-current={currentFor(favorites.href)}
-        className="campus-header-nav__icon campus-header-nav__mobile-only"
-      >
-        <Heart size={20} aria-hidden="true" />
-      </Link>
-      <Link
-        href={notifications.href}
-        aria-label={notifications.label}
-        aria-current={currentFor(notifications.href)}
-        className="campus-header-nav__icon campus-header-nav__mobile-only"
-      >
-        <Bell size={20} aria-hidden="true" />
-      </Link>
       <ButtonLink
         href="/giris"
         variant="ghost"
         size="sm"
-        className="campus-header-nav__desktop-only"
+        className="campus-header-nav__guest-login"
         aria-current={pathname === "/giris" ? "page" : undefined}
       >
         Giriş yap
@@ -446,7 +430,7 @@ export function HeaderNavigationLinks({
         href="/kayit"
         variant="secondary"
         size="sm"
-        className="campus-header-nav__desktop-only"
+        className="campus-header-nav__guest-signup"
         aria-current={pathname === "/kayit" ? "page" : undefined}
       >
         Kayıt ol
