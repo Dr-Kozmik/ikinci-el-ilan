@@ -34,7 +34,7 @@ const FORUM_SEED_TOPICS: readonly SeedTopic[] = [
     pinned: true,
     hoursAgo: 72,
     title: 'Forum kuralları ve nasıl kullanılır',
-    body: 'Burası kampüs topluluğunun soru ve sohbet alanı.\n\nSatış, fiyat ve iletişim bilgisi paylaşımı forumda yer almaz; bunlar için İlanlar bölümünü kullan. Saygılı ol, uygunsuz içeriği Bildir düğmesiyle moderatörlere ilet.',
+    body: 'Burası kampüs topluluğunun soru, akademik paylaşım ve sohbet alanı.\n\nMateryal paylaşmak için İlan paylaş bölümünü kullan; forumda ticari paylaşım veya kişisel iletişim bilgisi yer almaz. Saygılı ol, uygunsuz içeriği Bildir düğmesiyle moderatörlere ilet.',
     replies: [],
   },
   {
