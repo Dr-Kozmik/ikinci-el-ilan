@@ -144,6 +144,13 @@ body {
   color: var(--accent-ink);
 }
 
+.campus-wordmark__mark {
+  display: block;
+  width: auto;
+  height: 0.78em;
+  margin-left: 0.06em;
+}
+
 .campus-primary-nav {
   grid-area: nav;
   display: none;
@@ -463,6 +470,8 @@ body {
 }
 
 .campus-site-footer__wordmark {
+  display: inline-flex;
+  align-items: center;
   color: var(--navy);
   font-size: 1.25rem;
   font-weight: 850;
@@ -473,6 +482,8 @@ body {
 .campus-site-footer__wordmark span {
   color: var(--accent-ink);
 }
+
+.campus-site-footer__wordmark .campus-wordmark__mark { height: 0.8em; }
 
 .campus-site-footer__slogan {
   color: var(--muted);
