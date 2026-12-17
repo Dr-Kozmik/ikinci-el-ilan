@@ -136,7 +136,7 @@ export function TopicActions({ topic }: { topic: ForumTopicDTO }) {
         {topic.permissions.delete &&
           (confirmDelete ? (
             <>
-              <button type="button" disabled={busy} onClick={remove} className="campus-button campus-button--forest campus-button--sm">
+              <button type="button" disabled={busy} onClick={remove} className="campus-button campus-button--navy campus-button--sm">
                 Evet, sil
               </button>
               <button type="button" onClick={() => setConfirmDelete(false)} className="campus-button campus-button--ghost campus-button--sm">
@@ -203,7 +203,7 @@ export function TopicActions({ topic }: { topic: ForumTopicDTO }) {
                 </button>
               </>
             ) : (
-              <button type="submit" disabled={busy} className="campus-button campus-button--forest campus-button--md">
+              <button type="submit" disabled={busy} className="campus-button campus-button--navy campus-button--md">
                 {busy ? 'Kaydediliyor…' : 'Kaydet'}
               </button>
             )}

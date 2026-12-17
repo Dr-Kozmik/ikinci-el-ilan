@@ -63,7 +63,7 @@ function PostItem({ post, guest, onChanged }: { post: ForumPostDTO; guest: boole
               <textarea id={`edit-${post.id}`} className="campus-input forum-textarea" rows={4} value={body} onChange={(e) => setBody(e.target.value)} maxLength={FORUM_LIMITS.postBodyMax} required />
             </div>
             <div className="forum-form__actions">
-              <button type="submit" disabled={busy} className="campus-button campus-button--forest campus-button--sm">
+              <button type="submit" disabled={busy} className="campus-button campus-button--navy campus-button--sm">
                 Kaydet
               </button>
               <button type="button" onClick={() => setEditing(false)} className="campus-button campus-button--ghost campus-button--sm">
@@ -93,7 +93,7 @@ function PostItem({ post, guest, onChanged }: { post: ForumPostDTO; guest: boole
           {post.permissions.delete &&
             (confirm ? (
               <>
-                <button type="button" disabled={busy} onClick={remove} className="campus-button campus-button--forest campus-button--sm">
+                <button type="button" disabled={busy} onClick={remove} className="campus-button campus-button--navy campus-button--sm">
                   Evet, sil
                 </button>
                 <button type="button" onClick={() => setConfirm(false)} className="campus-button campus-button--ghost campus-button--sm">

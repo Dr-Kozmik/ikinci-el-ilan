@@ -1,167 +1,186 @@
-import { ArrowRight, BookOpen, CheckCircle2, FilePlus2, GraduationCap, Plus, ShieldCheck } from "lucide-react";
-import Link from "next/link";
-import { ListingGrid, ListingPreviewCard, type ListingCardDTO } from "../../components/listing-card";
-import { ButtonLink, PageContainer } from "../../components/ui";
+import {
+  ArrowRight,
+  BookOpen,
+  FilePlus2,
+  FileText,
+  HeartHandshake,
+  MessageSquare,
+  NotebookText,
+  Package,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import type { ListingCardDTO } from '@/components/listing-card';
+import { ButtonLink, PageContainer } from '@/components/ui';
+import { CATEGORY_DEFINITIONS, type ListingCategoryValue } from '@/features/listings/categories';
+import { HeroSlider } from './hero-slider';
+import { LatestListings } from './latest-listings';
 
 export type PublicLandingProps = {
-  /** Illustrative sample cards for the landing page; the real campus listings live on /kesfet (guest-readable, ADR-012). */
+  /** Real approved campus listings fetched on the server (max 8, ADR-012 / ADR-017). */
   listings?: readonly ListingCardDTO[];
-  /** Optional approved public photo. The hero uses a CSS illustration when omitted. */
-  heroImageUrl?: string;
+  /** Controls whether interactive member-only favorite buttons are enabled. */
+  viewerKind?: 'member' | 'guest';
 };
 
-function HeroArt({ imageUrl }: { imageUrl?: string }) {
-  return (
-    <div className="campus-hero__art" aria-hidden="true">
-      {imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="campus-hero__image" src={imageUrl} alt="" fetchPriority="high" decoding="async" />
-      ) : (
-        <div className="campus-hero__books">
-          <div className="campus-hero__orbit" />
-          <div className="campus-hero__book campus-hero__book--back" />
-          <div className="campus-hero__book campus-hero__book--front">
-            <BookOpen size={38} strokeWidth={1.4} />
-            <span />
-            <span />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+const CATEGORY_METADATA: Record<ListingCategoryValue, { icon: ReactNode; subtitle: string }> = {
+  BOOK: {
+    icon: <BookOpen size={20} aria-hidden="true" />,
+    subtitle: 'Ders kitapları ve kaynak yayınlar',
+  },
+  NOTES: {
+    icon: <NotebookText size={20} aria-hidden="true" />,
+    subtitle: 'Özetler, çalışma ve laboratuvar notları',
+  },
+  EQUIPMENT: {
+    icon: <Wrench size={20} aria-hidden="true" />,
+    subtitle: 'Hesap makinesi, çizim ve lab gereçleri',
+  },
+  DIGITAL: {
+    icon: <FileText size={20} aria-hidden="true" />,
+    subtitle: 'PDF, sunum, tablo ve paylaşıma uygun dosyalar',
+  },
+  OTHER: {
+    icon: <Package size={20} aria-hidden="true" />,
+    subtitle: 'Diğer tüm kampüs ve ders materyalleri',
+  },
+};
 
-export function PublicLanding({ listings = [], heroImageUrl }: PublicLandingProps) {
-  const samples = listings.slice(0, 4);
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: '1. Adım',
+    title: 'Materyalini paylaş',
+    description: 'Kitap, ders notu, araç gereç veya dijital kaynağını ekle ve onaya gönder.',
+    icon: <FilePlus2 size={20} aria-hidden="true" />,
+  },
+  {
+    step: '2. Adım',
+    title: 'İlanın yönetici tarafından incelenir',
+    description:
+      'Paylaşmak anında yayın değil, onaya göndermektir; moderatör ekibi içeriği kontrol eder.',
+    icon: <ShieldCheck size={20} aria-hidden="true" />,
+  },
+  {
+    step: '3. Adım',
+    title: 'Onaylanınca öğrencilerle iletişime geç',
+    description:
+      'Onaylanan ilanlar yayına girer; fiziksel materyallerde kampüste buluş, dijital kaynaklara doğrudan ulaş.',
+    icon: <MessageSquare size={20} aria-hidden="true" />,
+  },
+  {
+    step: '4. Adım',
+    title: 'Dayanışmaya katkıda bulun',
+    description:
+      'İhtiyacın bittiğinde materyalini yeni bir öğrenciye aktararak akademik dayanışmayı büyüt.',
+    icon: <HeartHandshake size={20} aria-hidden="true" />,
+  },
+] as const;
+
+export function PublicLanding({ listings = [], viewerKind = 'guest' }: PublicLandingProps) {
+  const latestListings = listings.slice(0, 8);
 
   return (
     <PageContainer className="campus-landing">
-      <section className="campus-hero" aria-labelledby="campus-hero-title">
-        <div className="campus-hero__copy">
-          <p className="campus-hero__eyebrow"><span /> Kampüs içi kitap paylaşımı</p>
-          <h1 id="campus-hero-title">Kampüsünde keşfet,<br /> <em>anlaş, buluş.</em></h1>
-          <p className="campus-hero__description">
-            Ders kitabını karşılıksız ver ya da takas et. İhtiyacın olan kitaba talip ol, kampüste buluş.
-          </p>
-          <div className="campus-hero__actions">
-            <ButtonLink href="/kesfet">
-              İlanları keşfet <ArrowRight size={18} aria-hidden="true" />
-            </ButtonLink>
-            <ButtonLink href="/ilan/yeni" variant="on-dark">
-              <Plus size={18} aria-hidden="true" /> İlan ver
-            </ButtonLink>
+      <HeroSlider />
+
+      <section aria-labelledby="campus-categories-title" className="campus-landing-section">
+        <div className="campus-landing-section__header">
+          <div>
+            <h2 id="campus-categories-title">Kategoriler</h2>
+            <p>İhtiyacın olan akademik materyali kategoriye göre hızlıca bul.</p>
           </div>
         </div>
-        <HeroArt imageUrl={heroImageUrl} />
+
+        <nav aria-label="Akademik kategoriler">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
+            {CATEGORY_DEFINITIONS.map((category, index) => {
+              const meta = CATEGORY_METADATA[category.value];
+              const isLastOddMobile = index === CATEGORY_DEFINITIONS.length - 1;
+              return (
+                <li
+                  key={category.value}
+                  className={isLastOddMobile ? 'col-span-2 min-w-0 sm:col-span-1' : 'min-w-0'}
+                >
+                  <Link
+                    href={`/kesfet?kategori=${category.slug}`}
+                    className="group flex h-full min-h-[44px] flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--canvas)] p-4 transition-colors hover:border-[#9bb1cc] hover:bg-[var(--navy-soft)]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--navy)] transition-colors group-hover:bg-[var(--canvas)]">
+                        {meta.icon}
+                      </span>
+                      <ArrowRight
+                        size={17}
+                        aria-hidden="true"
+                        className="shrink-0 text-[var(--navy)]"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block break-words text-sm font-extrabold tracking-tight text-[var(--navy)]">
+                        {category.label}
+                      </span>
+                      <span className="mt-1 block break-words text-xs leading-snug text-[var(--muted)]">
+                        {meta.subtitle}
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
       </section>
 
-      <nav className="campus-landing-shortcuts" aria-label="Başlangıç bağlantıları">
-        <Link href="/kesfet" className="campus-landing-shortcut">
-          <span className="campus-landing-shortcut__icon"><BookOpen size={23} aria-hidden="true" /></span>
-          <span>
-            <strong>Ders kitapları</strong>
-            <small>Kitap adına veya derse göre ara</small>
-          </span>
-          <ArrowRight size={17} className="campus-landing-shortcut__arrow" aria-hidden="true" />
-        </Link>
-        <Link href="/giris" className="campus-landing-shortcut">
-          <span className="campus-landing-shortcut__icon"><GraduationCap size={23} aria-hidden="true" /></span>
-          <span>
-            <strong>Öğrenci e-postasıyla giriş</strong>
-            <small>Talip ol, mesajlaş, ilan paylaş</small>
-          </span>
-          <ArrowRight size={17} className="campus-landing-shortcut__arrow" aria-hidden="true" />
-        </Link>
-      </nav>
+      <section aria-labelledby="campus-latest-title" className="campus-landing-section">
+        <div className="campus-landing-section__header">
+          <div>
+            <h2 id="campus-latest-title">Son ilanlar</h2>
+            <p>Yönetici onayından geçip yayına giren en güncel paylaşımlar.</p>
+          </div>
+          <ButtonLink href="/kesfet" variant="secondary">
+            Tüm ilanları keşfet
+            <ArrowRight size={17} aria-hidden="true" />
+          </ButtonLink>
+        </div>
+
+        <LatestListings initialListings={latestListings} viewerKind={viewerKind} />
+      </section>
 
       <section aria-labelledby="campus-how-it-works-title" className="campus-landing-section">
         <div className="campus-landing-section__header">
           <div>
             <h2 id="campus-how-it-works-title">Nasıl çalışır?</h2>
-            <p>Her ilan kampüs topluluğu için yayınlanmadan önce gözden geçirilir.</p>
+            <p>
+              Paylaşmak anında yayın değil, onaya göndermektir. Her ilan topluluk güvenliği için
+              yayına girmeden önce incelenir.
+            </p>
           </div>
         </div>
-        <ol className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
-          <li className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--forest)]">
-                <FilePlus2 size={20} aria-hidden="true" />
-              </span>
-              <span className="rounded-full bg-[var(--forest-light)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--forest)]">
-                1. Adım
-              </span>
-            </div>
-            <h3 className="mt-3 text-base font-extrabold tracking-tight text-[var(--ink)]">
-              İlanını oluştur
-            </h3>
-            <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
-              Kitabının fotoğrafını ekle, karşılıksız ya da takas olarak onaya gönder.
-            </p>
-          </li>
-          <li className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--forest)]">
-                <ShieldCheck size={20} aria-hidden="true" />
-              </span>
-              <span className="rounded-full bg-[var(--forest-light)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--forest)]">
-                2. Adım
-              </span>
-            </div>
-            <h3 className="mt-3 text-base font-extrabold tracking-tight text-[var(--ink)]">
-              İlanın yönetici tarafından incelenir
-            </h3>
-            <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
-              Güvenli kampüs deneyimi için her ilan yayınlanmadan önce kontrol edilir.
-            </p>
-          </li>
-          <li className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--forest)]">
-                <CheckCircle2 size={20} aria-hidden="true" />
-              </span>
-              <span className="rounded-full bg-[var(--forest-light)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--forest)]">
-                3. Adım
-              </span>
-            </div>
-            <h3 className="mt-3 text-base font-extrabold tracking-tight text-[var(--ink)]">
-              Onaylanınca yayına girer
-            </h3>
-            <p className="mt-1.5 text-sm text-[var(--muted)] break-words">
-              İhtiyacı olan öğrenci talip olur, kampüste ortak bir alanda buluşursunuz.
-            </p>
-          </li>
+
+        <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+          {HOW_IT_WORKS_STEPS.map((item) => (
+            <li
+              key={item.step}
+              className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--canvas)] text-[var(--navy)]">
+                  {item.icon}
+                </span>
+                <span className="rounded-full bg-[var(--navy-soft)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--navy)]">
+                  {item.step}
+                </span>
+              </div>
+              <h3 className="mt-3 break-words text-base font-extrabold tracking-tight text-[var(--navy)]">
+                {item.title}
+              </h3>
+              <p className="mt-1.5 break-words text-sm text-[var(--muted)]">{item.description}</p>
+            </li>
+          ))}
         </ol>
       </section>
-
-      {samples.length > 0 && (
-        <section aria-labelledby="campus-sample-title" className="campus-landing-section">
-          <div className="campus-landing-section__header">
-            <div>
-              <h2 id="campus-sample-title">Örnek ilanlar</h2>
-              <p>Temsili örnekler. Gerçek kampüs ilanlarına göz atmak için Keşfet’e geç; talip olmak ve mesaj için öğrenci e-postanla giriş yap.</p>
-            </div>
-            <ButtonLink href="/kesfet" variant="secondary">
-              Kampüs ilanları <ArrowRight size={17} aria-hidden="true" />
-            </ButtonLink>
-          </div>
-          <ListingGrid className={samples.length === 4 ? "campus-listing-grid--landing" : undefined}>
-            {samples.map((listing) => <ListingPreviewCard key={listing.id} listing={listing} />)}
-            {samples.length === 4 && (
-              <aside className="campus-landing-promo">
-                <BookOpen size={28} aria-hidden="true" />
-                <h3>Kitabın el değiştirsin.</h3>
-                <p>Artık kullanmadığın ders kitabını ihtiyacı olana ver ya da takas et.</p>
-                <ButtonLink href="/ilan/yeni"><Plus size={18} aria-hidden="true" /> İlan ver</ButtonLink>
-              </aside>
-            )}
-          </ListingGrid>
-        </section>
-      )}
-
-      <footer className="campus-landing-footer">
-        <ShieldCheck size={19} aria-hidden="true" />
-        <p>Bağımsız bir kampüs platformudur. Akdeniz Üniversitesi’nin resmî hizmeti değildir.</p>
-      </footer>
     </PageContainer>
   );
 }

@@ -73,7 +73,7 @@ export function SearchForm({
       {Object.entries(hidden ?? {}).map(([key, value]) => (value ? <input key={key} type="hidden" name={key} value={value} /> : null))}
       <label className="sr-only" htmlFor="adm-q">{placeholder}</label>
       <input id="adm-q" name="q" defaultValue={q} placeholder={placeholder} className="campus-input" maxLength={80} />
-      <button type="submit" className="campus-button campus-button--forest campus-button--md">Ara</button>
+      <button type="submit" className="campus-button campus-button--navy campus-button--md">Ara</button>
     </form>
   );
 }

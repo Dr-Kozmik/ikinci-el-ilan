@@ -15,7 +15,7 @@ export function AvatarBadge({ value, photoUrl, size = 'md' }: { value?: string |
     <span
       role="img"
       aria-label={`${info.label} avatarı`}
-      className={`grid shrink-0 place-items-center rounded-2xl bg-[#eaf3cc] ${box}`}
+      className={`grid shrink-0 place-items-center rounded-2xl bg-[var(--navy-soft)] ${box}`}
     >
       {info.emoji}
     </span>
@@ -30,7 +30,7 @@ export function AvatarPicker({ value, onChange }: { value: AvatarKey; onChange: 
         {AVATARS.map((key) => (
           <label
             key={key}
-            className="flex min-h-11 cursor-pointer flex-col items-center gap-1 rounded-xl border border-[var(--border)] p-2 text-xs has-[:checked]:border-[var(--forest)] has-[:checked]:bg-[#f3f8e4] has-[:focus-visible]:outline has-[:focus-visible]:outline-2"
+            className="flex min-h-11 cursor-pointer flex-col items-center gap-1 rounded-xl border border-[var(--border)] p-2 text-xs has-[:checked]:border-[var(--navy)] has-[:checked]:bg-[var(--support-soft)] has-[:focus-visible]:outline has-[:focus-visible]:outline-2"
           >
             <input
               type="radio"

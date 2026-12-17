@@ -118,7 +118,7 @@ export default async function ForumApprovalsPage({ searchParams }: { searchParam
                 </p>
               </div>
               <div className="adm-queue-card__actions">
-                <ButtonLink href={`/yonetim/onay/${item.id}`} variant="forest">
+                <ButtonLink href={`/yonetim/onay/${item.id}`} variant="navy">
                   İncele
                 </ButtonLink>
               </div>

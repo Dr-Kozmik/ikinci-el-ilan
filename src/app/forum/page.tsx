@@ -21,7 +21,9 @@ export default async function ForumHomePage() {
       <header className="forum-header">
         <div>
           <h1 className="forum-title">Forum</h1>
-          <p className="forum-lead">Kampüsteki soruların ve sohbetlerin yeri. Satış ilanları için İlanlar bölümünü kullan.</p>
+          <p className="forum-lead">
+            Kampüsteki soruların, akademik dayanışmanın ve sohbetlerin yeri. Materyal paylaşmak için İlan paylaş bölümünü kullan.
+          </p>
         </div>
         {guest ? (
           <GuestCta path="/forum" label="Konu açmak için giriş yap" />

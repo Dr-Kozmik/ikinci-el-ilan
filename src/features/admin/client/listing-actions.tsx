@@ -11,7 +11,7 @@ export function ListingActions({ id, status }: { id: string; status: string }) {
       <ActionForm
         endpoint={`/api/admin/listings/${id}`}
         submitLabel={hidden ? 'İlanı geri aç' : 'İlanı gizle'}
-        tone={hidden ? 'forest' : 'primary'}
+        tone={hidden ? 'navy' : 'primary'}
         fixed={{ action: hidden ? 'RESTORE' : 'HIDE' }}
       />
     </details>

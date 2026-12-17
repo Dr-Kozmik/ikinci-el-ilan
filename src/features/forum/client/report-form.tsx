@@ -68,7 +68,9 @@ export function ReportButton({ target, label = 'Bildir' }: { target: Target; lab
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />
-            <div className="campus-field__hint">En az 10 karakter. Satış, fiyat ve iletişim paylaşımı forum kurallarına aykırıdır.</div>
+            <div className="campus-field__hint">
+              En az 10 karakter. Topluluk kurallarına aykırı içerik ve kişisel iletişim paylaşımı moderatörler tarafından incelenir.
+            </div>
           </div>
           <button type="submit" disabled={busy || reason.trim().length < 10} className="campus-button campus-button--secondary campus-button--md">
             {busy ? 'Gönderiliyor…' : 'Bildirimi gönder'}

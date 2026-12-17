@@ -13,6 +13,7 @@ import {
   IMAGE_REVISION_STATE_TONE,
   LISTING_CATEGORY_LABEL,
   LISTING_CONDITION_LABEL,
+  LISTING_MATERIAL_TYPE_LABEL,
   LISTING_PRICE_MODE_LABEL,
   MODERATION_TARGET_LABEL,
   SUBMISSION_DECISION_LABEL,
@@ -22,6 +23,7 @@ import {
   formatDiffValue,
 } from '@/features/admin/moderation-ui';
 import { AdminHeader, formatDate } from '@/features/admin/ui';
+import { fileKindLabel, formatFileSize } from '@/features/listings/categories';
 import { parseForumTopicSnapshot, parseListingSnapshot } from '@/features/moderation/snapshots';
 import { AppError } from '@/lib/errors';
 
@@ -42,7 +44,7 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
     throw error;
   }
 
-  const { submission, author, targetCurrent, diff, images, history } = detail;
+  const { submission, author, targetCurrent, diff, images, files, history } = detail;
   const isListing = submission.target === 'LISTING';
   const queueHref = isListing ? '/yonetim/onay/ilanlar' : '/yonetim/onay/forum';
   const queueLabel = isListing ? 'İlan onay kuyruğuna dön' : 'Forum onay kuyruğuna dön';
@@ -52,6 +54,13 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
   const topicSnap = !isListing ? parseForumTopicSnapshot(submission.snapshot) : null;
   const liveListing = targetCurrent?.target === 'LISTING' ? targetCurrent : null;
   const liveTopic = targetCurrent?.target === 'FORUM_TOPIC' ? targetCurrent : null;
+
+  const isLegacySwap = isListing && (liveListing?.priceMode === 'SWAP' || listingSnap?.priceMode === 'SWAP');
+  const displayMaterialType = listingSnap?.materialType ?? liveListing?.materialType ?? 'PHYSICAL';
+  const displayCondition = listingSnap ? listingSnap.condition : (liveListing?.condition ?? null);
+  const showRightsConfirmation =
+    displayMaterialType === 'DIGITAL' || liveListing?.materialType === 'DIGITAL' || Boolean(liveListing?.rightsConfirmedAt);
+  const showFilesSection = isListing && (files.length > 0 || displayMaterialType === 'DIGITAL');
 
   const displayTitle =
     (isListing ? listingSnap?.title ?? liveListing?.title : topicSnap?.title ?? liveTopic?.title) ??
@@ -78,6 +87,17 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
           <StatusBadge label={`Revizyon #${submission.revision}`} tone="neutral" />
         </div>
       </div>
+
+      {/* Legacy swap warning */}
+      {isLegacySwap && (
+        <div className="adm-alert adm-alert--warning" role="status">
+          <p>
+            <strong>Eski takas ilanı:</strong> Bu ilan platformun takas döneminden kalmadır. Kampüs360 artık yalnızca
+            karşılıksız akademik paylaşımları kabul eder; gerekçe belirterek reddedebilir ve ilan sahibini karşılıksız
+            olarak yeniden göndermeye yönlendirebilirsin.
+          </p>
+        </div>
+      )}
 
       {/* Author box */}
       <section className="adm-panel adm-panel--surface" aria-label="Gönderen bilgileri">
@@ -128,7 +148,7 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
           </p>
           {diff.length === 0 ? (
             <p className="adm-meta">
-              Metin alanlarında fark bulunmuyor. Görsel değişiklikleri varsa aşağıdaki görseller bölümünde işaretlenir.
+              Metin alanlarında fark bulunmuyor. Görsel veya dosya değişiklikleri varsa aşağıdaki bölümlerde işaretlenir.
             </p>
           ) : (
             <ul className="adm-diff-list">
@@ -173,6 +193,10 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
               </dd>
             </div>
             <div className="adm-kv__row">
+              <dt>Materyal tipi</dt>
+              <dd>{LISTING_MATERIAL_TYPE_LABEL[displayMaterialType] ?? displayMaterialType}</dd>
+            </div>
+            <div className="adm-kv__row">
               <dt>Ders / Bölüm</dt>
               <dd>
                 {liveListing?.courseCode
@@ -185,12 +209,7 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
             </div>
             <div className="adm-kv__row">
               <dt>Durum</dt>
-              <dd>
-                {LISTING_CONDITION_LABEL[listingSnap?.condition ?? liveListing?.condition ?? ''] ??
-                  listingSnap?.condition ??
-                  liveListing?.condition ??
-                  '—'}
-              </dd>
+              <dd>{displayCondition ? (LISTING_CONDITION_LABEL[displayCondition] ?? displayCondition) : '—'}</dd>
             </div>
             <div className="adm-kv__row">
               <dt>Paylaşım türü</dt>
@@ -201,6 +220,14 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
                   '—'}
               </dd>
             </div>
+            {showRightsConfirmation && (
+              <div className="adm-kv__row">
+                <dt>Telif / paylaşım hakkı onayı</dt>
+                <dd>
+                  {liveListing?.rightsConfirmedAt ? formatDate(liveListing.rightsConfirmedAt) : 'Onaylanmadı'}
+                </dd>
+              </div>
+            )}
             <div className="adm-kv__row">
               <dt>Açıklama</dt>
               <dd>
@@ -238,8 +265,20 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
                     <dd>{liveListing.title}</dd>
                   </div>
                   <div className="adm-kv__row">
+                    <dt>Canlı kategori</dt>
+                    <dd>{LISTING_CATEGORY_LABEL[liveListing.category] ?? liveListing.category}</dd>
+                  </div>
+                  <div className="adm-kv__row">
+                    <dt>Canlı materyal tipi</dt>
+                    <dd>{LISTING_MATERIAL_TYPE_LABEL[liveListing.materialType] ?? liveListing.materialType}</dd>
+                  </div>
+                  <div className="adm-kv__row">
                     <dt>Canlı durum</dt>
-                    <dd>{LISTING_CONDITION_LABEL[liveListing.condition] ?? liveListing.condition}</dd>
+                    <dd>
+                      {liveListing.condition
+                        ? (LISTING_CONDITION_LABEL[liveListing.condition] ?? liveListing.condition)
+                        : '—'}
+                    </dd>
                   </div>
                   <div className="adm-kv__row">
                     <dt>Canlı paylaşım türü</dt>
@@ -301,6 +340,40 @@ export default async function SubmissionReviewPage({ params }: { params: Params 
                       label={IMAGE_MODERATION_STATUS_LABEL[img.moderationStatus]}
                       tone={IMAGE_MODERATION_STATUS_TONE[img.moderationStatus]}
                     />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Listing files */}
+      {showFilesSection && (
+        <section className="adm-panel" aria-label="İlan dosyaları">
+          <h2 className="adm-panel__title">İlan dosyaları ({files.length})</h2>
+          {files.length === 0 ? (
+            <p className="adm-meta">Bu ilan için yüklenmiş dosya bulunmuyor.</p>
+          ) : (
+            <ul className="adm-history-list">
+              {files.map((file) => (
+                <li key={file.id} className="adm-history-item">
+                  <div className="adm-queue-card__badges">
+                    <strong className="adm-break">{file.originalName}</strong>
+                    <StatusBadge label={fileKindLabel(file.fileKind)} tone="neutral" />
+                    <StatusBadge
+                      label={IMAGE_REVISION_STATE_LABEL[file.revisionState]}
+                      tone={IMAGE_REVISION_STATE_TONE[file.revisionState]}
+                    />
+                  </div>
+                  <p className="adm-queue-card__meta">
+                    <span>Boyut: {formatFileSize(file.sizeBytes)}</span>
+                    <span>Tür: {file.mimeType}</span>
+                  </p>
+                  <div>
+                    <a href={file.downloadUrl} download={file.originalName} className="adm-link">
+                      Dosyayı indir
+                    </a>
                   </div>
                 </li>
               ))}

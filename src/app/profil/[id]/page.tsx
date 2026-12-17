@@ -51,6 +51,10 @@ export default async function PublicProfilePage({
       avatar: true,
       photoId: true,
       photoStatus: true,
+      studentStatus: true,
+      classYear: true,
+      bio: true,
+      createdAt: true,
       university: { select: { name: true } },
       department: { select: { name: true } },
     },
@@ -62,7 +66,7 @@ export default async function PublicProfilePage({
 
   const isSelf = target.userId === actor.userId;
 
-  const [listingRows, blockRow] = await Promise.all([
+  const [listingRows, completedSharesCount, blockRow] = await Promise.all([
     db.listing.findMany({
       where: {
         ...publicListingListWhere(actor.universityId),
@@ -71,6 +75,14 @@ export default async function PublicProfilePage({
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
       take: 24,
       select: listingCardSelect(actor),
+    }),
+    db.listing.count({
+      where: {
+        sellerId: target.userId,
+        universityId: actor.universityId,
+        moderationStatus: 'APPROVED',
+        status: 'SOLD',
+      },
     }),
     isSelf
       ? Promise.resolve(null)
@@ -92,6 +104,11 @@ export default async function PublicProfilePage({
     photoUrl: target.photoId && (isSelf || target.photoStatus === 'APPROVED') ? `/api/profiles/${target.userId}/photo?v=${target.photoId}` : null,
     universityName: target.university.name,
     departmentName: target.department?.name ?? null,
+    studentStatus: target.studentStatus,
+    classYear: target.classYear,
+    bio: target.bio,
+    createdAt: target.createdAt.toISOString(),
+    completedSharesCount,
     isSelf,
     isBlocked: Boolean(blockRow),
     activeListings: listingRows.map(toListingCard),

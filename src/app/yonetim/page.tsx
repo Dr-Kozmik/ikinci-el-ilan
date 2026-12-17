@@ -93,7 +93,7 @@ export default async function AdminHome() {
       )}
       <p className="adm-meta">Hesaplandı: {new Date(s.generatedAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}</p>
       <div className="adm-actions__row">
-        <ButtonLink href="/yonetim/onay/ilanlar" variant="forest">İlan onaylarına git</ButtonLink>
+        <ButtonLink href="/yonetim/onay/ilanlar" variant="navy">İlan onaylarına git</ButtonLink>
         <ButtonLink href="/yonetim/onay/forum" variant="secondary">Forum onaylarına git</ButtonLink>
         <ButtonLink href="/yonetim/raporlar" variant="secondary">Raporlara git</ButtonLink>
       </div>

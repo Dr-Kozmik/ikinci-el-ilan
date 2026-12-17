@@ -4,20 +4,21 @@ import { Shell } from "../components/shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  // Members-only app: every route is noindex unless it opts in (the public landing page does in app/page.tsx).
+  // Members-only app: every route is noindex unless it opts in (landing page and static info pages do).
   robots: { index: false, follow: false },
   title: {
-    default: "Kampüs360 | Kampüsünde kitap paylaş",
+    default: "Kampüs360 | Sende durmasın, geleceğe ulaşsın.",
     template: "%s | Kampüs360",
   },
-  description: "Akdeniz Üniversitesi pilotunda ders kitaplarını karşılıksız ver, takas et, ihtiyacın olanı bul.",
+  description:
+    "Akdeniz Üniversitesi Mühendislik Fakültesi öğrencileri ve mezunları için karşılıksız kitap, ders notu, araç gereç ve dijital kaynak paylaşım platformu.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#ffffff",
+  themeColor: "#061832",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

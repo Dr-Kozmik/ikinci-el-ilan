@@ -76,16 +76,16 @@ function NotificationTypeIcon({ notification }: { notification: NotificationDTO 
   switch (notification.type) {
     case 'MODERATION':
       return isNegativeModerationTitle(notification.title) ? (
-        <ShieldAlert size={18} aria-hidden="true" className="text-[#8c2434]" />
+        <ShieldAlert size={18} aria-hidden="true" className="text-[var(--critical)]" />
       ) : (
-        <ShieldCheck size={18} aria-hidden="true" className="text-[var(--forest)]" />
+        <ShieldCheck size={18} aria-hidden="true" className="text-[var(--navy)]" />
       );
     case 'MESSAGE':
-      return <MessageCircle size={18} aria-hidden="true" className="text-[var(--forest)]" />;
+      return <MessageCircle size={18} aria-hidden="true" className="text-[var(--navy)]" />;
     case 'OFFER':
-      return <HandHeart size={18} aria-hidden="true" className="text-[var(--forest)]" />;
+      return <HandHeart size={18} aria-hidden="true" className="text-[var(--navy)]" />;
     case 'FORUM':
-      return <MessageSquare size={18} aria-hidden="true" className="text-[var(--forest)]" />;
+      return <MessageSquare size={18} aria-hidden="true" className="text-[var(--navy)]" />;
     default:
       return <Bell size={18} aria-hidden="true" className="text-[var(--muted)]" />;
   }
@@ -312,7 +312,7 @@ export function Notifications() {
                   key={tab.value}
                   role="tab"
                   aria-selected={selected}
-                  variant={selected ? 'forest' : 'secondary'}
+                  variant={selected ? 'navy' : 'secondary'}
                   size="sm"
                   onClick={() => setFilter(tab.value)}
                 >
@@ -321,8 +321,8 @@ export function Notifications() {
                     <span
                       className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-extrabold ${
                         selected
-                          ? 'bg-[var(--lime)] text-[var(--forest-deep)]'
-                          : 'bg-[var(--forest-light)] text-[var(--forest)]'
+                          ? 'bg-[var(--accent)] text-[var(--navy)]'
+                          : 'bg-[var(--navy-soft)] text-[var(--navy)]'
                       }`}
                     >
                       {tabUnread}
@@ -362,7 +362,7 @@ export function Notifications() {
                   Tüm bildirimleri göster
                 </Button>
               ) : (
-                <ButtonLink href="/kesfet">Kitapları keşfet</ButtonLink>
+                <ButtonLink href="/kesfet">İlanları keşfet</ButtonLink>
               )
             }
           />
@@ -379,7 +379,7 @@ export function Notifications() {
                       disabled={isOpening}
                       onClick={() => void handleOpenNotification(notification)}
                       className={`w-full px-4 py-4 md:px-5 text-left transition-colors hover:bg-[var(--surface)] focus-visible:outline-offset-[-3px] ${
-                        isUnread ? 'bg-[#f6fae9]' : 'bg-white'
+                        isUnread ? 'bg-[var(--navy-soft)]' : 'bg-white'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -393,7 +393,7 @@ export function Notifications() {
                           <div className="flex flex-wrap items-center gap-2">
                             {isUnread && (
                               <span
-                                className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--forest)]"
+                                className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--navy)]"
                                 aria-hidden="true"
                               />
                             )}
@@ -405,7 +405,7 @@ export function Notifications() {
                               tone={notificationBadgeTone(notification)}
                             />
                             {isUnread && (
-                              <span className="text-xs font-bold text-[var(--forest)]">
+                              <span className="text-xs font-bold text-[var(--navy)]">
                                 Okunmadı
                               </span>
                             )}

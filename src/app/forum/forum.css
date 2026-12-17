@@ -19,7 +19,7 @@
 }
 
 .forum-title {
-  color: var(--ink);
+  color: var(--navy);
   font-size: clamp(1.5rem, 4vw, 2.25rem);
   font-weight: 800;
   line-height: 1.15;
@@ -30,7 +30,7 @@
 .forum-lead { margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; }
 
 .forum-section-title {
-  color: var(--forest);
+  color: var(--navy);
   font-size: 1.125rem;
   font-weight: 800;
   margin-bottom: 12px;
@@ -63,7 +63,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--forest);
+  color: var(--navy);
   font: inherit;
   font-weight: 700;
   text-decoration: underline;
@@ -82,7 +82,7 @@
 }
 
 .forum-breadcrumb li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.forum-breadcrumb a { color: var(--forest); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.forum-breadcrumb a { color: var(--navy); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .forum-breadcrumb [aria-current="page"] { overflow-wrap: anywhere; }
 
 .forum-search {
@@ -104,8 +104,8 @@
 
 .forum-category { display: block; height: 100%; border-radius: var(--radius-card); }
 .forum-category__card { display: grid; height: 100%; gap: 6px; transition: border-color var(--duration-ui); }
-.forum-category:hover .forum-category__card { border-color: var(--forest); }
-.forum-category__name { color: var(--forest); font-size: 1.0625rem; font-weight: 800; }
+.forum-category:hover .forum-category__card { border-color: var(--navy); }
+.forum-category__name { color: var(--navy); font-size: 1.0625rem; font-weight: 800; }
 .forum-category__description { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }
 .forum-category__count { color: var(--ink); font-size: 0.8125rem; font-weight: 700; }
 
@@ -122,7 +122,7 @@
   font-weight: 750;
 }
 
-.forum-tabs a.is-active { border-color: var(--forest); background: var(--forest); color: var(--canvas); }
+.forum-tabs a.is-active { border-color: var(--navy); background: var(--navy); color: var(--canvas); }
 
 .forum-topic-list { display: grid; gap: 8px; list-style: none; }
 
@@ -133,7 +133,7 @@
   transition: border-color var(--duration-ui);
 }
 
-.forum-topic:hover, .forum-topic:focus-within { border-color: var(--forest); }
+.forum-topic:hover, .forum-topic:focus-within { border-color: var(--navy); }
 
 .forum-topic__link { display: flex; min-height: 44px; gap: 12px; padding: 14px 16px; }
 
@@ -144,8 +144,8 @@
   height: 36px;
   place-items: center;
   border-radius: var(--radius-control);
-  background: var(--forest-light);
-  color: var(--forest);
+  background: var(--navy-soft);
+  color: var(--navy);
 }
 
 .forum-topic__main { display: grid; min-width: 0; flex: 1; gap: 4px; }
@@ -209,7 +209,7 @@
   scroll-margin-top: 96px;
 }
 
-.forum-post:target { border-color: var(--forest); box-shadow: 0 0 0 2px var(--forest-light); }
+.forum-post:target { border-color: var(--navy); box-shadow: 0 0 0 2px var(--support); }
 
 .forum-post__head {
   display: flex;
@@ -240,14 +240,14 @@
 .forum-note {
   padding: 10px 12px;
   border-radius: var(--radius-control);
-  background: var(--forest-light);
-  color: var(--forest-deep);
+  background: var(--navy-soft);
+  color: var(--navy-deep);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
-.forum-note--error { background: #fcecef; color: #8c2434; }
-.forum-note--ok { background: #eaf3cc; color: #35491c; }
+.forum-note--error { background: var(--critical-soft); color: var(--critical); }
+.forum-note--ok { background: var(--support-soft); color: var(--support-ink); }
 
 .forum-mod-band {
   display: grid;
@@ -261,22 +261,22 @@
 }
 
 .forum-mod-band--pending {
-  border-color: #c4d7ce;
-  background: var(--forest-light);
-  color: var(--forest-deep);
+  border-color: #c5d4e6;
+  background: var(--navy-soft);
+  color: var(--navy-deep);
 }
 
 .forum-mod-band--rejected,
 .forum-mod-band--removed {
   border-color: #ebc2ca;
-  background: #fcecef;
-  color: #8c2434;
+  background: var(--critical-soft);
+  color: var(--critical);
 }
 
 .forum-mod-band--edit {
-  border-color: #c4d7ce;
-  background: var(--forest-light);
-  color: var(--forest-deep);
+  border-color: #c5d4e6;
+  background: var(--navy-soft);
+  color: var(--navy-deep);
 }
 
 .forum-mod-band__head {
@@ -313,7 +313,7 @@
   min-height: 44px;
   align-items: center;
   padding: 8px 12px;
-  color: var(--forest);
+  color: var(--navy);
   font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;

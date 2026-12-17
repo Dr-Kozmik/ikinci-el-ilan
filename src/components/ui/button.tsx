@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ComponentPropsWithRef } from "react";
 
-export type ButtonVariant = "primary" | "forest" | "secondary" | "ghost" | "on-dark";
+export type ButtonVariant = "primary" | "navy" | "secondary" | "ghost" | "on-dark";
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 type ButtonStyle = {
