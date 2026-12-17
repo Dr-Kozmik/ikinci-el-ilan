@@ -97,7 +97,16 @@ export const LISTING_PRICE_MODE_LABEL: Readonly<Record<string, string>> = {
 };
 
 export const LISTING_CATEGORY_LABEL: Readonly<Record<string, string>> = {
-  BOOK: 'Ders kitabı',
+  BOOK: 'Kitaplar',
+  NOTES: 'Ders notları',
+  EQUIPMENT: 'Araç gereçler',
+  DIGITAL: 'Dijital kaynaklar',
+  OTHER: 'Diğer akademik materyaller',
+};
+
+export const LISTING_MATERIAL_TYPE_LABEL: Readonly<Record<string, string>> = {
+  PHYSICAL: 'Fiziksel materyal',
+  DIGITAL: 'Dijital kaynak',
 };
 
 export function formatWaitingDuration(waitingMs: number): string {
@@ -122,6 +131,7 @@ export function formatDiffValue(field: string, value: string | null): string {
   if (field === 'condition' && value in LISTING_CONDITION_LABEL) return LISTING_CONDITION_LABEL[value];
   if (field === 'priceMode' && value in LISTING_PRICE_MODE_LABEL) return LISTING_PRICE_MODE_LABEL[value];
   if (field === 'category' && value in LISTING_CATEGORY_LABEL) return LISTING_CATEGORY_LABEL[value];
+  if (field === 'materialType' && value in LISTING_MATERIAL_TYPE_LABEL) return LISTING_MATERIAL_TYPE_LABEL[value];
   return value;
 }
 

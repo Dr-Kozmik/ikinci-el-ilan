@@ -14,6 +14,13 @@ const storageMocks = vi.hoisted(() => ({
   })),
   storeListingImage: vi.fn(async () => {}),
   discardStoredListingImage: vi.fn(async () => {}),
+  readStoredListingFile: vi.fn(async () => ({
+    body: new ReadableStream(),
+    mimeType: 'application/pdf',
+    sizeBytes: 10,
+  })),
+  storeListingFile: vi.fn(async () => {}),
+  discardStoredListingFile: vi.fn(async () => {}),
 }));
 
 vi.mock('@/lib/storage', () => storageMocks);
@@ -700,11 +707,11 @@ describe('mandatory moderation approval workflow (Spec §7)', () => {
     });
     expect(editRejectNotif).not.toBeNull();
 
-    // --- Non-significant listing edit (priceMode only) applies directly without EDIT submission ---
+    // --- Non-significant listing edit (ignored legacy priceMode) creates no EDIT submission ---
     const updatedMode = await updateListing(people.userA.actor, draft.id, { priceMode: 'SWAP' });
-    expect(updatedMode.priceMode).toBe('SWAP');
+    expect(updatedMode.priceMode).toBe('FREE');
     expect(updatedMode.pendingEdit).toBeNull();
-    expect((await getListing(people.userB.actor, draft.id)).priceMode).toBe('SWAP');
+    expect((await getListing(people.userB.actor, draft.id)).priceMode).toBe('FREE');
     const pendingEditAfterMode = await db.moderationSubmission.count({
       where: { listingId: draft.id, decision: 'PENDING' },
     });

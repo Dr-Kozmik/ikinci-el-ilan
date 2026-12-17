@@ -25,7 +25,7 @@ export default async function NewTopicPage({
     <>
       <Breadcrumb items={[{ href: '/forum', label: 'Forum' }, { label: 'Yeni konu' }]} />
       <h1 className="forum-title">Yeni konu aç</h1>
-      <p className="forum-lead">Satış, fiyat veya iletişim bilgisi paylaşma; bunlar için İlanlar bölümünü kullan.</p>
+      <p className="forum-lead">İlan paylaşmak için İlan paylaş bölümünü kullan; forumda kişisel iletişim bilgisi paylaşma.</p>
       <NewTopicForm categories={items} initialCategoryId={initial} />
     </>
   );

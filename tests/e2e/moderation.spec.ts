@@ -66,13 +66,13 @@ test.describe('Mandatory content moderation E2E (roles, listings, edits, removal
       let uploadedImageUrl: string | null = null;
       if (minioReady) {
         const pngBuffer = await createSyntheticBookPng();
-        await pageA.locator('input[aria-label="Kitap fotoğrafı yükle"]').setInputFiles({
+        await pageA.locator('input[aria-label="Materyal fotoğrafı yükle"]').setInputFiles({
           name: 'kuantum-mekanigi.png',
           mimeType: 'image/png',
           buffer: pngBuffer,
         });
         await expect(pageA.getByText('1 fotoğraf kaydedildi.', { exact: false })).toBeVisible();
-        const img = pageA.locator('img[alt="Kitap fotoğrafı"]').first();
+        const img = pageA.locator('img[alt="Materyal fotoğrafı"]').first();
         await expect(img).toBeVisible();
         uploadedImageUrl = await img.getAttribute('src');
         expect(uploadedImageUrl).toMatch(/^\/api\/images\//);
@@ -80,7 +80,6 @@ test.describe('Mandatory content moderation E2E (roles, listings, edits, removal
 
       await pageA.getByLabel('İlan başlığı').fill(initialTitle);
       await pageA.locator('select[name="condition"]').selectOption('GOOD');
-      await pageA.getByLabel('Karşılıksız').check();
       await pageA
         .locator('textarea[name="description"]')
         .fill(`Kuantum mekaniği ders kitabı, ilk gönderim açıklaması (${run}).`);

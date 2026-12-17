@@ -22,6 +22,15 @@ export const DEPARTMENTS: readonly SeedDepartment[] = [
   { code: 'BM', name: 'Bilgisayar Mühendisliği' },
   { code: 'MAT', name: 'Matematik' },
   { code: 'KIM', name: 'Kimya' },
+  // Akdeniz Üniversitesi Mühendislik Fakültesi resmî bölüm kataloğu (muhendislik.akdeniz.edu.tr)
+  { code: 'BYM', name: 'Biyomedikal Mühendisliği' },
+  { code: 'CEV', name: 'Çevre Mühendisliği' },
+  { code: 'EEM', name: 'Elektrik-Elektronik Mühendisliği' },
+  { code: 'GID', name: 'Gıda Mühendisliği' },
+  { code: 'INS', name: 'İnşaat Mühendisliği' },
+  { code: 'JEO', name: 'Jeoloji Mühendisliği' },
+  { code: 'MBM', name: 'Malzeme Bilimi ve Mühendisliği' },
+  { code: 'YZVM', name: 'Yapay Zeka ve Veri Mühendisliği' },
 ];
 
 export const COURSES: readonly SeedCourse[] = [

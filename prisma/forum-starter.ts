@@ -9,10 +9,32 @@ import type { Prisma } from '../src/generated/prisma/client';
 export const STARTER_FORUM_CATEGORIES = [
   { slug: 'genel', name: 'Genel', description: 'Kampüsle ilgili her konu için genel sohbet alanı.', sortOrder: 10 },
   { slug: 'ders-yardimi', name: 'Ders Yardımı', description: 'Ders, ödev ve sınav hazırlığı soruları.', sortOrder: 20 },
+  {
+    slug: 'akademik-kaynaklar',
+    name: 'Akademik Kaynaklar',
+    description: 'Ders notları, dijital kaynaklar ve çalışma materyali önerileri.',
+    sortOrder: 25,
+  },
   { slug: 'kampus-yasami', name: 'Kampüs Yaşamı', description: 'Etkinlikler, kulüpler, yemekhane ve ulaşım.', sortOrder: 30 },
-  { slug: 'kitap-ve-notlar', name: 'Kitap ve Notlar', description: 'Ders kitabı ve not önerileri. Satış ilanları için İlanlar bölümünü kullan.', sortOrder: 40 },
+  {
+    slug: 'kitap-ve-notlar',
+    name: 'Kitap ve Notlar',
+    description: 'Ders kitabı ve not önerileri. Materyal paylaşmak için İlan paylaş bölümünü kullan.',
+    sortOrder: 40,
+  },
   { slug: 'staj-ve-kariyer', name: 'Staj ve Kariyer', description: 'Staj, iş ve kariyer deneyimleri ile sorular.', sortOrder: 50 },
-  { slug: 'oneri-ve-geri-bildirim', name: 'Öneri ve Geri Bildirim', description: 'kampüs. hakkındaki önerilerin ve geri bildirimlerin.', sortOrder: 60 },
+  {
+    slug: 'muhendislik-projeleri-ve-takimlar',
+    name: 'Mühendislik Projeleri ve Takımlar',
+    description: 'Proje fikirleri, yarışma takımları ve ortak çalışmalar.',
+    sortOrder: 55,
+  },
+  {
+    slug: 'oneri-ve-geri-bildirim',
+    name: 'Öneri ve Geri Bildirim',
+    description: 'Kampüs360 hakkındaki önerilerin ve geri bildirimlerin.',
+    sortOrder: 60,
+  },
 ] as const;
 
 const fold = (value: string) =>

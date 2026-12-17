@@ -1,7 +1,25 @@
 import { z } from 'zod';
+import {
+  LISTING_CATEGORIES,
+  LISTING_FILE_KINDS,
+  LISTING_MATERIAL_TYPES,
+  type ListingCategorySlug,
+  type ListingCategoryValue,
+  type ListingFileKindValue,
+  type ListingMaterialTypeValue,
+} from './categories';
+
+export type {
+  ListingCategorySlug,
+  ListingCategoryValue,
+  ListingFileKindValue,
+  ListingMaterialTypeValue,
+};
 
 export const marketplaceIdSchema = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
-export const listingCategorySchema = z.enum(['BOOK']);
+export const listingCategorySchema = z.enum(LISTING_CATEGORIES);
+export const listingMaterialTypeSchema = z.enum(LISTING_MATERIAL_TYPES);
+export const listingFileKindSchema = z.enum(LISTING_FILE_KINDS);
 export const listingConditionSchema = z.enum(['LIKE_NEW', 'GOOD', 'FAIR']);
 export const listingStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'RESERVED', 'SOLD', 'ARCHIVED', 'HIDDEN']);
 export const contentModerationStatusSchema = z.enum(['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'REMOVED']);
@@ -28,12 +46,20 @@ export const updateListingSchema = z.strictObject({
   title: z.string().trim().max(120).optional(),
   description: z.string().trim().max(3000).optional(),
   category: listingCategorySchema.optional(),
-  condition: listingConditionSchema.optional(),
-  priceMode: priceModeSchema.optional(),
+  materialType: listingMaterialTypeSchema.optional(),
+  condition: listingConditionSchema.nullable().optional(),
   courseId: marketplaceIdSchema.nullable().optional(),
+  rightsConfirmed: z.boolean().optional(),
+  // Ignored on write (server always writes priceMode=FREE, priceKurus=0); still reject privileged fields via strictObject.
+  priceMode: z.unknown().optional(),
+  priceKurus: z.unknown().optional(),
 });
 
 export const createListingSchema = updateListingSchema;
+
+export const submitListingSchema = z.strictObject({
+  rightsConfirmed: z.boolean().optional(),
+}).optional();
 
 export const listingStateSchema = z.strictObject({
   action: z.enum(['RESERVE', 'SOLD', 'REOPEN', 'ARCHIVE']),
@@ -64,8 +90,12 @@ export const listingImageTooLargeMessage = 'Fotoğraf en fazla 8 MB olabilir.';
 export const listingImageRequestOverheadBytes = 256 * 1024;
 export const listingImageTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
+export const maxListingFiles = 5;
+export const maxListingFileBytes = 20 * 1024 * 1024;
+
 export type CreateListingInput = z.input<typeof createListingSchema>;
 export type UpdateListingInput = z.input<typeof updateListingSchema>;
+export type SubmitListingInput = z.input<typeof submitListingSchema>;
 export type ListingStateInput = z.input<typeof listingStateSchema>;
 export type ListingDeliveryInput = z.input<typeof listingDeliverySchema>;
 export type OwnListingsInput = z.input<typeof ownListingsSchema>;
@@ -74,12 +104,15 @@ export type PaginationInput = z.input<typeof paginationSchema>;
 export type ListingCardDTO = {
   id: string;
   title: string;
+  category: ListingCategoryValue;
+  materialType: ListingMaterialTypeValue;
   priceMode: z.infer<typeof priceModeSchema>;
   status: z.infer<typeof listingStatusSchema>;
-  condition: z.infer<typeof listingConditionSchema>;
+  condition: z.infer<typeof listingConditionSchema> | null;
   courseName?: string;
   departmentName?: string;
   imageUrl: string | null;
+  fileKinds?: ListingFileKindValue[];
   sellerName?: string;
   isFavorite?: boolean;
   moderationStatus?: ContentModerationStatusValue;
@@ -103,6 +136,18 @@ export type ListingImageDTO = {
   revisionState?: ListingImageRevisionStateValue;
 };
 
+export type ListingFileDTO = {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  fileKind: ListingFileKindValue;
+  downloadUrl: string;
+  /** Only present for the owner and campus staff. */
+  revisionState?: ListingImageRevisionStateValue;
+  createdAt: string;
+};
+
 /** Proposed edit awaiting moderator review while the live listing remains published (owner/staff only). */
 export type PendingListingEditDTO = {
   submissionId: string;
@@ -110,12 +155,15 @@ export type PendingListingEditDTO = {
   submittedAt: string;
   title: string;
   description: string;
-  category: z.infer<typeof listingCategorySchema>;
-  condition: z.infer<typeof listingConditionSchema>;
+  category: ListingCategoryValue;
+  materialType: ListingMaterialTypeValue;
+  condition: z.infer<typeof listingConditionSchema> | null;
   priceMode: z.infer<typeof priceModeSchema>;
   courseId: string | null;
   proposedImages: ListingImageDTO[];
   deletedImageIds: string[];
+  proposedFiles: ListingFileDTO[];
+  deletedFileIds: string[];
 };
 
 /** A member who marked interest ("talip oldu"); shown to the listing owner only. */
@@ -139,8 +187,10 @@ export type ListingDeliveryDTO = {
 
 export type ListingDetailDTO = ListingCardDTO & {
   description: string;
-  category: z.infer<typeof listingCategorySchema>;
+  category: ListingCategoryValue;
   courseId: string | null;
+  /** Member-only for profile link; omitted from GuestListingDetailDTO. */
+  sellerId?: string;
   sellerAvatar?: string;
   isOwner: boolean;
   canMessage: boolean;
@@ -151,6 +201,9 @@ export type ListingDetailDTO = ListingCardDTO & {
   requests: ListingRequestDTO[];
   delivery: ListingDeliveryDTO | null;
   images: ListingImageDTO[];
+  files: ListingFileDTO[];
+  /** Owner and campus staff only; omitted from GuestListingDetailDTO. */
+  rightsConfirmedAt?: string | null;
   pendingEdit?: PendingListingEditDTO | null;
   lastRejectedEditReason?: string | null;
   createdAt: string;
@@ -160,6 +213,8 @@ export type ListingDetailDTO = ListingCardDTO & {
 /** Read-only detail for signed-out visitors (ADR-012): no owner/favorite/message/offer/moderation state, no seller ids. */
 export type GuestListingDetailDTO = Omit<
   ListingDetailDTO,
+  | 'sellerId'
+  | 'rightsConfirmedAt'
   | 'isOwner'
   | 'canMessage'
   | 'hasAcceptedOffer'
@@ -181,7 +236,7 @@ export type ListingMetadataDTO = {
   courses: { id: string; code: string; name: string; departmentId: string | null }[];
 };
 
-export type ListingPageDTO = { items: ListingCardDTO[]; nextCursor: string | null };
+export type ListingPageDTO = { items: ListingCardDTO[]; nextCursor: string | null; totalCount?: number };
 export type OwnListingCountsDTO = Record<OwnListingTab, number>;
 export type OwnListingPageDTO = ListingPageDTO & { counts: OwnListingCountsDTO };
 export type UnavailableFavoriteDTO = { id: string; unavailable: true };

@@ -9,11 +9,19 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  File,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  NotebookText,
+  Package,
   Pencil,
   Plus,
+  Presentation,
   RotateCcw,
   Send,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 import {
   AsyncState,
@@ -25,6 +33,12 @@ import {
   StatusBadge,
   type StatusTone,
 } from '@/components/ui';
+import {
+  categoryShortLabel,
+  fileKindLabel,
+  type ListingCategoryValue,
+  type ListingFileKindValue,
+} from '@/features/listings/categories';
 import type {
   ListingCardDTO,
   OwnListingCountsDTO,
@@ -42,7 +56,7 @@ const TABS: { value: TabValue; label: string; emptyTitle: string; emptyDescripti
     value: '',
     label: 'Tümü',
     emptyTitle: 'Henüz ilanın yok',
-    emptyDescription: 'Bir fotoğrafla başla, kitabına kampüste yeni bir sahip bul.',
+    emptyDescription: 'Kitap, ders notu, araç gereç veya dijital kaynaklarını kampüsteki öğrencilerle paylaş.',
   },
   {
     value: 'drafts',
@@ -72,7 +86,7 @@ const TABS: { value: TabValue; label: string; emptyTitle: string; emptyDescripti
     value: 'in_delivery',
     label: 'Teslim sürecinde',
     emptyTitle: 'Teslim sürecinde ilanın yok',
-    emptyDescription: 'Bir talebi kabul edip ayırdığın kitaplar bu sekmede yer alır.',
+    emptyDescription: 'Bir talebi kabul edip ayırdığın materyaller bu sekmede yer alır.',
   },
   {
     value: 'done',
@@ -112,8 +126,37 @@ function formatTrDate(iso: string | null | undefined): string | null {
   return trDateFormatter.format(parsed);
 }
 
-function formatModeLabel(priceMode: string): string {
-  return priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız';
+function DigitalThumbnailIcon({ kind }: { kind?: ListingFileKindValue }) {
+  switch (kind) {
+    case 'PDF':
+    case 'DOCX':
+    case 'TXT':
+      return <FileText size={32} strokeWidth={1.4} />;
+    case 'XLSX':
+      return <FileSpreadsheet size={32} strokeWidth={1.4} />;
+    case 'PPTX':
+      return <Presentation size={32} strokeWidth={1.4} />;
+    case 'IMAGE':
+      return <ImageIcon size={32} strokeWidth={1.4} />;
+    default:
+      return <File size={32} strokeWidth={1.4} />;
+  }
+}
+
+function CategoryThumbnailIcon({ category }: { category?: ListingCategoryValue }) {
+  switch (category) {
+    case 'NOTES':
+      return <NotebookText size={36} strokeWidth={1.3} />;
+    case 'EQUIPMENT':
+      return <Wrench size={36} strokeWidth={1.3} />;
+    case 'OTHER':
+      return <Package size={36} strokeWidth={1.3} />;
+    case 'DIGITAL':
+      return <FileText size={36} strokeWidth={1.3} />;
+    case 'BOOK':
+    default:
+      return <BookOpen size={36} strokeWidth={1.3} />;
+  }
 }
 
 function tabCount(counts: OwnListingCountsDTO | undefined, value: TabValue): number | null {
@@ -303,12 +346,12 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
     <PageContainer className="py-7 md:py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[var(--forest)]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
             AKDENİZ ÜNİVERSİTESİ · İLAN YÖNETİMİ
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight md:text-4xl">İlanlarım</h1>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            İlanlarını onaya gönder, inceleme durumunu takip et, talipleri gör ve teslim sürecini yönet.
+            Paylaşımlarını onaya gönder, inceleme durumunu takip et ve aktif ilanlarını yönet.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -317,7 +360,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
           </ButtonLink>
           <ButtonLink href="/ilan/yeni">
             <Plus size={18} aria-hidden="true" />
-            Yeni ilan ver
+            İlan paylaş
           </ButtonLink>
         </div>
       </div>
@@ -334,15 +377,15 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
               aria-current={isCurrent ? 'page' : undefined}
               className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-bold transition-colors ${
                 isCurrent
-                  ? 'border-[var(--forest)] bg-[var(--forest)] text-white'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#a6beb3] hover:bg-[var(--forest-light)]'
+                  ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#9bb1cc] hover:bg-[var(--navy-soft)]'
               }`}
             >
               <span>{tab.label}</span>
               {count !== null && (
                 <span
                   className={`inline-flex min-w-[22px] items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold ${
-                    isCurrent ? 'bg-white/20 text-white' : 'bg-white text-[var(--forest)]'
+                    isCurrent ? 'bg-white/20 text-white' : 'bg-white text-[var(--navy)]'
                   }`}
                 >
                   {count}
@@ -361,7 +404,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
       {notice && (
         <p
           role="status"
-          className="mb-5 flex items-center gap-2 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+          className="mb-5 flex items-center gap-2 rounded-lg border border-[var(--support)] bg-[var(--support-soft)] px-4 py-3 text-sm font-semibold text-[var(--support-ink)]"
         >
           <Check size={18} className="shrink-0" aria-hidden="true" />
           {notice}
@@ -445,7 +488,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
               <Card key={item.id} className="grid gap-4 sm:grid-cols-[176px_minmax(0,1fr)]">
                 <Link
                   href={`/ilan/${encodeURIComponent(item.id)}`}
-                  className="block aspect-[4/3] overflow-hidden rounded-lg bg-[var(--forest-light)]"
+                  className="block aspect-[4/3] overflow-hidden rounded-lg bg-[var(--navy-soft)]"
                 >
                   {item.imageUrl ? (
                     // Private image URLs rely on the authenticated browser session.
@@ -457,9 +500,19 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                       decoding="async"
                       className="h-full w-full object-cover"
                     />
+                  ) : item.materialType === 'DIGITAL' ? (
+                    <div
+                      className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-[#3d5575]"
+                      aria-hidden="true"
+                    >
+                      <DigitalThumbnailIcon kind={item.fileKinds?.[0]} />
+                      <span className="rounded bg-white/90 px-1.5 py-0.5 text-[0.6875rem] font-bold text-[var(--navy)]">
+                        {item.fileKinds?.[0] ? fileKindLabel(item.fileKinds[0]) : 'Dijital'}
+                      </span>
+                    </div>
                   ) : (
-                    <div className="grid h-full w-full place-items-center text-[#4a7464]" aria-hidden="true">
-                      <BookOpen size={36} strokeWidth={1.3} />
+                    <div className="grid h-full w-full place-items-center text-[#3d5575]" aria-hidden="true">
+                      <CategoryThumbnailIcon category={item.category} />
                     </div>
                   )}
                 </Link>
@@ -468,7 +521,15 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge label={statusBadge.label} tone={statusBadge.tone} />
-                      <StatusBadge status={item.condition} />
+                      {item.category && (
+                        <StatusBadge label={categoryShortLabel(item.category)} tone="neutral" />
+                      )}
+                      {item.materialType === 'DIGITAL' && (
+                        <StatusBadge label="Dijital" tone="neutral" />
+                      )}
+                      {item.materialType !== 'DIGITAL' && item.condition && (
+                        <StatusBadge status={item.condition} />
+                      )}
                       {item.hasPendingEdit && (
                         <StatusBadge label="Düzenleme onay bekliyor" tone="attention" />
                       )}
@@ -479,10 +540,6 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                         {item.title || 'İsimsiz taslak'}
                       </Link>
                     </h2>
-
-                    <p className="mt-1 text-xl font-extrabold text-[var(--forest-deep)]">
-                      {formatModeLabel(item.priceMode)}
-                    </p>
 
                     {(item.courseName || item.departmentName) && (
                       <p className="mt-1 break-words text-xs text-[var(--muted)]">
@@ -554,7 +611,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                         {isConfirmingDelete ? (
                           <div className="flex flex-wrap items-center gap-2">
                             <Button
-                              variant="forest"
+                              variant="navy"
                               size="sm"
                               disabled={isBusy}
                               onClick={() => void deleteDraft(item.id)}
@@ -639,7 +696,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                           size="sm"
                         >
                           <CheckCircle2 size={16} aria-hidden="true" />
-                          Talipler ve teslim
+                          {item.materialType === 'DIGITAL' ? 'İlanı görüntüle' : 'Talipler ve teslim'}
                         </ButtonLink>
                         <Button
                           variant="ghost"

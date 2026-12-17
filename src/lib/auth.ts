@@ -4,7 +4,7 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emailOTP } from 'better-auth/plugins';
 import { headers as nextHeaders } from 'next/headers';
 import type { Prisma } from '@/generated/prisma/client';
-import { authOperation, CAMPUS_DOMAIN, campusEmail, OTP_SECONDS, sendCodeBody, verifyCodeBody, passwordLoginBody, passwordSetupBody, resetRequestBody, resetPasswordBody } from '@/features/auth/policy';
+import { authOperation, CAMPUS_DOMAIN, campusEmail, OTP_SECONDS, sendCodeBody, verifyCodeBody, passwordChangeBody, passwordLoginBody, passwordSetupBody, resetRequestBody, resetPasswordBody } from '@/features/auth/policy';
 import { isBanActive, isBanExpired } from '@/features/auth/ban';
 import { authDigest, chargeAddress, chargeIp } from '@/features/auth/limits';
 import { db } from './db';
@@ -116,6 +116,50 @@ export function handleAuthRequest(request: Request) {
         await makeAuth(tx).api.setPassword({ body, headers: request.headers });
       }, { timeout: 15000 });
       return { success: true };
+    }
+    if (operation === 'change-password') {
+      const parsed = passwordChangeBody.safeParse(input);
+      if (!parsed.success) {
+        throw new AppError('INVALID_INPUT', 'Mevcut şifreni ve en az 10 karakterlik yeni şifreni kontrol et.', 400);
+      }
+      const body = parsed.data;
+      if (body.currentPassword === body.newPassword) {
+        throw new AppError('SAME_PASSWORD', 'Yeni şifren mevcut şifrenden farklı olmalı.', 400);
+      }
+      const identity = await requireVerifiedIdentity(request.headers);
+      const user = await db.user.findUniqueOrThrow({ where: { id: identity.userId }, select: { email: true } });
+      await chargeAddress('change-password', user.email);
+      const response = await db.$transaction(async tx => {
+        const lockKey = authDigest('sign-in:lock', user.email);
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+        const credential = await tx.account.findFirst({
+          where: { userId: identity.userId, providerId: 'credential', password: { not: null } },
+          select: { id: true },
+        });
+        if (!credential) {
+          throw new AppError('PASSWORD_NOT_SET', 'Henüz şifre oluşturmadın. Önce şifre oluştur.', 409);
+        }
+        const result = await makeAuth(tx).handler(new Request(request.url, {
+          method: 'POST',
+          headers: {
+            cookie: request.headers.get('cookie') ?? '',
+            origin: request.headers.get('origin')!,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            currentPassword: body.currentPassword,
+            newPassword: body.newPassword,
+            revokeOtherSessions: body.revokeOtherSessions ?? true,
+          }),
+        }));
+        if (result.status >= 500) throw new AppError('AUTH_UNAVAILABLE', 'Giriş hizmetine ulaşılamadı.', 503);
+        return result;
+      }, { timeout: 15000 });
+      if (!response.ok) {
+        if (response.status === 401) throw new AppError('UNAUTHORIZED', 'Devam etmek için giriş yap.', 401);
+        throw new AppError('INVALID_PASSWORD', 'Mevcut şifren hatalı.', 400);
+      }
+      return publicResult(response, { success: true });
     }
     const schema = operation === 'send' ? sendCodeBody : operation === 'verify' ? verifyCodeBody
       : operation === 'login' ? passwordLoginBody : operation === 'reset-send' ? resetRequestBody : resetPasswordBody;

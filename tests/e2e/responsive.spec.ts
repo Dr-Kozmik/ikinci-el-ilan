@@ -273,7 +273,7 @@ test.describe('Mobile shell navigation (Forum tab, heart and bell in the header)
         const bottom = page.getByRole('navigation', { name: 'Ana menü' });
         await expect(bottom).toBeVisible();
         const tabs = bottom.getByRole('link');
-        await expect(tabs).toHaveText(['Keşfet', 'Forum', 'İlan ver', 'Mesajlar', 'Profil']);
+        await expect(tabs).toHaveText(['Keşfet', 'Forum', 'İlan paylaş', 'Mesajlar', 'Profil']);
         await expect(bottom.getByRole('link', { name: 'Favoriler' })).toHaveCount(0);
 
         const header = page.getByRole('navigation', { name: 'Hesap ve ilanlar' });
@@ -281,7 +281,7 @@ test.describe('Mobile shell navigation (Forum tab, heart and bell in the header)
         const bell = header.getByRole('link', { name: 'Bildirimler' });
         await expect(heart).toBeVisible();
         await expect(bell).toBeVisible();
-        await expect(header.getByRole('link', { name: 'Forum' })).toBeHidden();
+        await expect(page.getByRole('navigation', { name: 'Ana bağlantılar' })).toBeHidden();
 
         await page.waitForLoadState('networkidle');
         for (const target of [...(await tabs.all()), heart, bell]) {
@@ -305,15 +305,22 @@ test.describe('Mobile shell navigation (Forum tab, heart and bell in the header)
     });
   }
 
-  test('desktop header shows the Forum link', async ({ browser }) => {
+  test('desktop header shows primary nav and member actions', async ({ browser }) => {
     const { signInSynthetic } = await import('./helpers/session');
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'tr-TR' });
     try {
       await signInSynthetic(context);
       const page = await context.newPage();
       await page.goto('/kesfet');
+      const primary = page.getByRole('navigation', { name: 'Ana bağlantılar' });
+      await expect(primary.getByRole('link', { name: 'Ana Sayfa' })).toBeVisible();
+      await expect(primary.getByRole('link', { name: 'Keşfet' })).toBeVisible();
+      await expect(primary.getByRole('link', { name: 'Forum' })).toBeVisible();
       const header = page.getByRole('navigation', { name: 'Hesap ve ilanlar' });
-      await expect(header.getByRole('link', { name: 'Forum' })).toBeVisible();
+      await expect(header.getByRole('link', { name: 'İlan paylaş' })).toBeVisible();
+      await expect(header.getByRole('link', { name: 'Favoriler' })).toBeVisible();
+      await expect(header.getByRole('link', { name: /Mesajlar/ })).toBeVisible();
+      await expect(header.getByRole('link', { name: /Bildirimler/ })).toBeVisible();
       await assertNoHorizontalOverflow(page, '/kesfet desktop', 1280);
       await mkdir(SHELL_EVIDENCE_DIR, { recursive: true });
       await page.screenshot({ path: path.join(SHELL_EVIDENCE_DIR, 'shell-desktop-1280.png') });

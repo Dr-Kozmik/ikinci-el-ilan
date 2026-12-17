@@ -15,6 +15,24 @@ enum UserRole {
 
 enum ListingCategory {
   BOOK
+  NOTES
+  EQUIPMENT
+  DIGITAL
+  OTHER
+}
+
+enum ListingMaterialType {
+  PHYSICAL
+  DIGITAL
+}
+
+enum ListingFileKind {
+  PDF
+  DOCX
+  PPTX
+  XLSX
+  TXT
+  IMAGE
 }
 
 enum ListingCondition {
@@ -47,6 +65,11 @@ enum Avatar {
   RABBIT
   BEAR
   PANDA
+}
+
+enum StudentStatus {
+  STUDENT
+  GRADUATE
 }
 
 enum ListingStatus {
@@ -301,6 +324,9 @@ model Profile {
   photoMimeType   String?
   photoSizeBytes  Int?
   photoStatus     ImageModerationStatus @default(PENDING)
+  studentStatus   StudentStatus?
+  classYear       Int?
+  bio             String?
   emailVerifiedAt DateTime?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -340,14 +366,16 @@ model Listing {
   id              String           @id @default(cuid())
   universityId    String
   sellerId        String
-  courseId        String?
-  category        ListingCategory  @default(BOOK)
-  title           String
-  description     String
-  condition       ListingCondition
-  priceMode       PriceMode
-  priceKurus      Int
-  status           ListingStatus           @default(DRAFT)
+  courseId          String?
+  category          ListingCategory         @default(BOOK)
+  materialType      ListingMaterialType     @default(PHYSICAL)
+  title             String
+  description       String
+  condition         ListingCondition?
+  priceMode         PriceMode
+  priceKurus        Int
+  rightsConfirmedAt DateTime?
+  status            ListingStatus           @default(DRAFT)
   moderationStatus ContentModerationStatus @default(DRAFT)
   publishedAt      DateTime?
   submittedAt      DateTime?
@@ -364,6 +392,7 @@ model Listing {
   course           Course?                 @relation(fields: [courseId, universityId], references: [id, universityId], onDelete: Restrict)
   acceptedOffer    Offer?                  @relation("Agreement", fields: [acceptedOfferId, id], references: [id, listingId], onDelete: Restrict, onUpdate: NoAction)
   images           ListingImage[]
+  files            ListingFile[]
   favorites        Favorite[]
   conversations    Conversation[]
   offers           Offer[]                 @relation("ListingOffers")
@@ -373,8 +402,28 @@ model Listing {
   @@unique([acceptedOfferId, id])
   @@index([universityId, status, createdAt, id])
   @@index([universityId, moderationStatus, status, publishedAt, id])
+  @@index([universityId, moderationStatus, status, category, materialType, publishedAt, id], map: "Listing_uni_mod_status_cat_mat_pub_id_idx")
   @@index([sellerId, status, createdAt, id])
   @@index([courseId, status])
+}
+
+model ListingFile {
+  id                  String                    @id @default(cuid())
+  listingId           String
+  storageKey          String                    @unique
+  originalName        String
+  mimeType            String
+  sizeBytes           Int
+  fileKind            ListingFileKind
+  revisionState       ListingImageRevisionState @default(LIVE)
+  pendingSubmissionId String?
+  createdAt           DateTime                  @default(now())
+  listing             Listing                   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  pendingSubmission   ModerationSubmission?     @relation("SubmissionFiles", fields: [pendingSubmissionId], references: [id], onDelete: SetNull)
+
+  @@index([listingId, createdAt, id])
+  @@index([listingId, fileKind])
+  @@index([pendingSubmissionId])
 }
 
 model ListingImage {
@@ -609,6 +658,7 @@ model ModerationSubmission {
   author       User               @relation("SubmissionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   decidedBy    User?              @relation("SubmissionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
   images       ListingImage[]     @relation("SubmissionImages")
+  files        ListingFile[]      @relation("SubmissionFiles")
   actions      ModerationAction[]
 
   @@index([universityId, target, decision, submittedAt])

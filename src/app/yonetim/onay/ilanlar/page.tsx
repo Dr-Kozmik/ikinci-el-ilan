@@ -185,7 +185,7 @@ export default async function ListingApprovalsPage({ searchParams }: { searchPar
                 </p>
               </div>
               <div className="adm-queue-card__actions">
-                <ButtonLink href={`/yonetim/onay/${item.id}`} variant="forest">
+                <ButtonLink href={`/yonetim/onay/${item.id}`} variant="navy">
                   İncele
                 </ButtonLink>
               </div>

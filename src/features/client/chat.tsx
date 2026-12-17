@@ -83,10 +83,10 @@ function ConversationRow({
       href={`/mesajlar/${conversation.id}`}
       aria-current={active ? 'page' : undefined}
       className={`flex items-center gap-3 p-3.5 md:p-4 transition-colors hover:bg-[var(--surface)] ${
-        active ? 'bg-[var(--forest-light)]' : 'bg-white'
+        active ? 'bg-[var(--navy-soft)]' : 'bg-white'
       }`}
     >
-      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--forest-light)]">
+      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--navy-soft)]">
         {conversation.listing.imageUrl ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
@@ -95,7 +95,7 @@ function ConversationRow({
             className="h-full w-full object-cover"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-[var(--forest)]">
+          <div className="flex h-full w-full items-center justify-center text-[var(--navy)]">
             <BookOpen size={20} aria-hidden="true" />
           </div>
         )}
@@ -109,16 +109,15 @@ function ConversationRow({
           </p>
           {conversation.unreadCount > 0 && (
             <span
-              className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--lime)] px-1.5 py-0.5 text-xs font-extrabold text-[var(--forest-deep)]"
+              className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-xs font-extrabold text-[var(--navy-deep)]"
               aria-label={`${conversation.unreadCount} okunmamış mesaj`}
             >
               {conversation.unreadCount}
             </span>
           )}
         </div>
-        <p className="mt-0.5 truncate text-xs font-semibold text-[var(--forest)]">
-          {conversation.listing.title} ·{' '}
-          {conversation.listing.priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız'}
+        <p className="mt-0.5 truncate text-xs font-semibold text-[var(--navy)]">
+          {conversation.listing.title}
         </p>
         <p className="mt-1 truncate text-xs text-[var(--muted)]">
           {conversation.lastMessage?.body ?? 'Talep ve buluşma ayrıntılarını konuşun.'}
@@ -236,7 +235,7 @@ export function ConversationList() {
 
         <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">Mesajlar</h1>
         <p className="mt-1.5 mb-6 text-sm md:text-base text-[var(--muted)]">
-          Kitap için tanış, kampüste ortak bir alanda buluş.
+          Materyal için tanış, kampüste ortak bir alanda buluş.
         </p>
 
         {notice && (
@@ -256,8 +255,8 @@ export function ConversationList() {
           <EmptyState
             icon={<MessageCircle size={24} />}
             title="Sohbetin burada başlasın."
-            description="İlgilendiğin kitabın ilan sayfasından kitap sahibine ulaşabilir, talip olabilirsin."
-            action={<ButtonLink href="/kesfet">Kitapları keşfet</ButtonLink>}
+            description="İlgilendiğin materyalin ilan sayfasından ilan sahibine ulaşabilir, talip olabilirsin."
+            action={<ButtonLink href="/kesfet">İlanları keşfet</ButtonLink>}
           />
         ) : (
           <div className="space-y-4">
@@ -704,7 +703,7 @@ export function Chat({ id }: { id: string }) {
         className="my-2 md:my-5 flex overflow-hidden rounded-xl border border-[var(--border)] bg-white"
         style={{
           height: 'calc(var(--visual-viewport-height, 100dvh) - 168px)',
-          minHeight: 400,
+          minHeight: 260,
           maxHeight: 860,
         }}
       >
@@ -745,7 +744,7 @@ export function Chat({ id }: { id: string }) {
                 <ArrowLeft size={20} aria-hidden="true" />
               </ButtonLink>
 
-              <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--forest-light)]">
+              <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--navy-soft)]">
                 {detail.listing.imageUrl ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -754,7 +753,7 @@ export function Chat({ id }: { id: string }) {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-[var(--forest)]">
+                  <div className="flex h-full w-full items-center justify-center text-[var(--navy)]">
                     <BookOpen size={18} aria-hidden="true" />
                   </div>
                 )}
@@ -769,10 +768,9 @@ export function Chat({ id }: { id: string }) {
                 </h1>
                 <Link
                   href={`/ilan/${detail.listing.id}`}
-                  className="block truncate text-xs md:text-sm font-medium text-[var(--muted)] underline underline-offset-2 hover:text-[var(--forest)]"
+                  className="block truncate text-xs md:text-sm font-medium text-[var(--muted)] underline underline-offset-2 hover:text-[var(--navy)]"
                 >
-                  {detail.listing.title} ·{' '}
-                  {detail.listing.priceMode === 'SWAP' ? 'Takas' : 'Karşılıksız'}
+                  {detail.listing.title}
                 </Link>
               </div>
 
@@ -784,7 +782,7 @@ export function Chat({ id }: { id: string }) {
                 <span
                   className={`h-2 w-2 rounded-full ${
                     connectionState === 'live'
-                      ? 'bg-[var(--forest)]'
+                      ? 'bg-[var(--navy)]'
                       : connectionState === 'offline'
                         ? 'bg-[var(--critical)]'
                         : 'bg-amber-500'
@@ -798,7 +796,7 @@ export function Chat({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={reconnectNow}
-                  className="inline-flex items-center gap-1 font-semibold text-[var(--forest)] underline underline-offset-2"
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--navy)] underline underline-offset-2"
                 >
                   <RefreshCw size={12} aria-hidden="true" />
                   Tekrar bağlan
@@ -870,7 +868,7 @@ export function Chat({ id }: { id: string }) {
                     <div
                       className={`max-w-[84%] rounded-2xl px-4 py-2.5 text-sm md:text-[0.9375rem] ${
                         isMine
-                          ? 'rounded-br-sm bg-[#edf8c4] text-[var(--ink)]'
+                          ? 'rounded-br-sm bg-[var(--support-soft)] text-[var(--ink)]'
                           : 'rounded-bl-sm bg-[var(--surface)] text-[var(--ink)]'
                       } ${
                         msg.deliveryStatus === 'failed'
@@ -929,19 +927,19 @@ export function Chat({ id }: { id: string }) {
                 <article
                   key={entry.key}
                   aria-label="Talep kartı"
-                  className="mx-auto max-w-sm rounded-xl border border-[var(--forest)]/30 bg-white p-4 shadow-xs"
+                  className="mx-auto max-w-sm rounded-xl border border-[var(--navy)]/30 bg-white p-4 shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
                       {isProposer
-                        ? 'Bu kitaba talip oldun'
-                        : `${detail.otherUser.displayName} kitabına talip oldu`}
+                        ? 'Bu materyale talip oldun'
+                        : `${detail.otherUser.displayName} ilanına talip oldu`}
                     </p>
                     <StatusBadge status={offer.status} />
                   </div>
 
                   {offer.amountKurus > 0 && (
-                    <p className="my-2 text-sm text-[var(--muted)]">Eski fiyat teklifi</p>
+                    <p className="my-2 text-sm text-[var(--muted)]">Eski dönem talebi</p>
                   )}
 
                   <p className="text-xs text-[var(--muted)]">
@@ -1004,7 +1002,7 @@ export function Chat({ id }: { id: string }) {
                   )}
 
                   {offer.status === 'ACCEPTED' && (
-                    <div className="mt-3 space-y-2 rounded-lg bg-[var(--forest-light)] p-3 text-xs text-[var(--forest-deep)]">
+                    <div className="mt-3 space-y-2 rounded-lg bg-[var(--navy-soft)] p-3 text-xs text-[var(--navy-deep)]">
                       <p className="flex items-start gap-1.5 font-medium">
                         <CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                         <span>
@@ -1016,7 +1014,7 @@ export function Chat({ id }: { id: string }) {
                           <ButtonLink
                             href={`/ilan/${detail.listing.id}`}
                             size="sm"
-                            variant="forest"
+                            variant="navy"
                           >
                             Teslim onayına git
                           </ButtonLink>

@@ -71,9 +71,11 @@ test.describe('Guest browsing', () => {
     await expect(page.getByText(draftTitle)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Favori/ })).toHaveCount(0);
     await expect(page.getByTestId('guest-cta')).toContainText('giriş yap');
-    // The navigation is the member navigation: no guest variant, no login item.
-    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'Mesajlar' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'Giriş yap' })).toHaveCount(0);
+    // Desktop guest header shows sign-in/register and primary navigation (Spec §2), with zero 401s.
+    await expect(page.getByRole('navigation', { name: 'Ana bağlantılar' }).getByRole('link', { name: 'Keşfet' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'Giriş yap' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'Kayıt ol' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Hesap ve ilanlar' }).getByRole('link', { name: 'İlan paylaş' })).toBeVisible();
     await page.waitForLoadState('networkidle');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: path.join(EVIDENCE, 'guest-kesfet-1440.png'), fullPage: true });

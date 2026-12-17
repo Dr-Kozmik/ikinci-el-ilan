@@ -79,15 +79,34 @@ describe('body limit without Content-Length (F-03)', () => {
 });
 
 describe('crawler surface (F-18, F-25)', () => {
-  it('robots blocks every member route and sitemap lists only the landing page', () => {
+  it('robots blocks every member route and sitemap lists only the 8 static public pages', () => {
+    const expectedPublicPaths = [
+      '/',
+      '/hakkimizda',
+      '/nasil-calisir',
+      '/sss',
+      '/iletisim',
+      '/topluluk-kurallari',
+      '/gizlilik',
+      '/kullanim-kosullari',
+    ];
     const rules = robots().rules;
     const rule = Array.isArray(rules) ? rules[0] : rules;
     const disallow = ([] as string[]).concat(rule.disallow ?? []);
+    const allow = ([] as string[]).concat(rule.allow ?? []);
     for (const path of ['/api/', '/kesfet', '/ilan', '/mesajlar', '/forum', '/yonetim', '/profil', '/bildirimler']) {
       expect(disallow).toContain(path);
     }
-    expect(sitemap()).toHaveLength(1);
-    expect(sitemap()[0].url.endsWith('/')).toBe(true);
+    for (const path of ['/$', ...expectedPublicPaths.slice(1)]) {
+      expect(allow).toContain(path);
+    }
+    const entries = sitemap();
+    expect(entries).toHaveLength(expectedPublicPaths.length);
+    const paths = entries.map((entry) => new URL(entry.url).pathname);
+    expect(paths).toEqual(expectedPublicPaths);
+    for (const path of paths) {
+      expect(path).not.toMatch(/^\/(ilan|forum)(\/|$)/);
+    }
   });
 });
 

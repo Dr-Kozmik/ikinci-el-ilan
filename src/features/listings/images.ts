@@ -32,6 +32,7 @@ function snapshotTextFields(current: Listing, openSnapshot: ReturnType<typeof pa
       title: openSnapshot.title,
       description: openSnapshot.description,
       category: openSnapshot.category,
+      materialType: openSnapshot.materialType,
       condition: openSnapshot.condition,
       courseId: openSnapshot.courseId,
       priceMode: openSnapshot.priceMode,
@@ -41,24 +42,30 @@ function snapshotTextFields(current: Listing, openSnapshot: ReturnType<typeof pa
     title: current.title,
     description: current.description,
     category: current.category,
+    materialType: current.materialType,
     condition: current.condition,
     courseId: current.courseId,
     priceMode: current.priceMode,
   };
 }
 
-async function createUpdatedInitialSubmission(
+export async function createUpdatedInitialSubmission(
   tx: Prisma.TransactionClient,
   actor: Actor,
   current: Listing,
   now: Date,
 ) {
   await supersedePendingListingSubmissions(tx, current.id, now);
-  const [revision, liveImages] = await Promise.all([
+  const [revision, liveImages, liveFiles] = await Promise.all([
     nextListingSubmissionRevision(tx, current.id),
     tx.listingImage.findMany({
       where: { listingId: current.id, revisionState: 'LIVE' },
       orderBy: { order: 'asc' },
+      select: { id: true },
+    }),
+    tx.listingFile.findMany({
+      where: { listingId: current.id, revisionState: 'LIVE' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     }),
   ]);
@@ -75,11 +82,15 @@ async function createUpdatedInitialSubmission(
           title: current.title,
           description: current.description,
           category: current.category,
+          materialType: current.materialType,
           condition: current.condition,
           courseId: current.courseId,
           priceMode: current.priceMode,
         },
-        { imageIds: liveImages.map((img) => img.id) },
+        {
+          imageIds: liveImages.map((img) => img.id),
+          fileIds: liveFiles.map((file) => file.id),
+        },
       ),
       decision: 'PENDING',
       submittedAt: now,
@@ -87,21 +98,32 @@ async function createUpdatedInitialSubmission(
   });
 }
 
-async function createUpdatedEditSubmission(
+export async function createUpdatedEditSubmission(
   tx: Prisma.TransactionClient,
   actor: Actor,
   current: Listing,
   openSnapshot: ReturnType<typeof parseListingSnapshot>,
   now: Date,
 ) {
-  const images = await tx.listingImage.findMany({
-    where: { listingId: current.id },
-    orderBy: { order: 'asc' },
-    select: { id: true, revisionState: true },
-  });
+  const [images, files] = await Promise.all([
+    tx.listingImage.findMany({
+      where: { listingId: current.id },
+      orderBy: { order: 'asc' },
+      select: { id: true, revisionState: true },
+    }),
+    tx.listingFile.findMany({
+      where: { listingId: current.id },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, revisionState: true },
+    }),
+  ]);
   const proposedImageIds = images.filter((img) => img.revisionState === 'PROPOSED').map((img) => img.id);
   const deletedImageIds = images.filter((img) => img.revisionState === 'PROPOSED_DELETE').map((img) => img.id);
-  const effectiveIds = images.filter((img) => img.revisionState !== 'PROPOSED_DELETE').map((img) => img.id);
+  const effectiveImageIds = images.filter((img) => img.revisionState !== 'PROPOSED_DELETE').map((img) => img.id);
+
+  const proposedFileIds = files.filter((file) => file.revisionState === 'PROPOSED').map((file) => file.id);
+  const deletedFileIds = files.filter((file) => file.revisionState === 'PROPOSED_DELETE').map((file) => file.id);
+  const effectiveFileIds = files.filter((file) => file.revisionState !== 'PROPOSED_DELETE').map((file) => file.id);
 
   await supersedePendingListingSubmissions(tx, current.id, now);
   const revision = await nextListingSubmissionRevision(tx, current.id);
@@ -114,9 +136,12 @@ async function createUpdatedEditSubmission(
       authorId: actor.userId,
       revision,
       snapshot: buildListingSnapshot(snapshotTextFields(current, openSnapshot), {
-        imageIds: effectiveIds,
+        imageIds: effectiveImageIds,
         proposedImageIds,
         deletedImageIds,
+        fileIds: effectiveFileIds,
+        proposedFileIds,
+        deletedFileIds,
       }),
       decision: 'PENDING',
       submittedAt: now,
@@ -126,6 +151,15 @@ async function createUpdatedEditSubmission(
 
   if (proposedImageIds.length > 0 || deletedImageIds.length > 0) {
     await tx.listingImage.updateMany({
+      where: {
+        listingId: current.id,
+        revisionState: { in: ['PROPOSED', 'PROPOSED_DELETE'] },
+      },
+      data: { pendingSubmissionId: submission.id },
+    });
+  }
+  if (proposedFileIds.length > 0 || deletedFileIds.length > 0) {
+    await tx.listingFile.updateMany({
       where: {
         listingId: current.id,
         revisionState: { in: ['PROPOSED', 'PROPOSED_DELETE'] },
@@ -248,12 +282,17 @@ export async function deleteListingImage(actor: Actor, listingId: string, imageI
 
       if (image.revisionState === 'PROPOSED') {
         await tx.listingImage.delete({ where: { id: image.id } });
-        const remainingPendingImages = await tx.listingImage.count({
-          where: { listingId: id, revisionState: { in: ['PROPOSED', 'PROPOSED_DELETE'] } },
-        });
+        const [remainingPendingImages, remainingPendingFiles] = await Promise.all([
+          tx.listingImage.count({
+            where: { listingId: id, revisionState: { in: ['PROPOSED', 'PROPOSED_DELETE'] } },
+          }),
+          tx.listingFile.count({
+            where: { listingId: id, revisionState: { in: ['PROPOSED', 'PROPOSED_DELETE'] } },
+          }),
+        ]);
         const hasTextDiff = openSnapshot ? isSignificantListingEdit(listing, openSnapshot) : false;
 
-        if (remainingPendingImages > 0 || hasTextDiff) {
+        if (remainingPendingImages > 0 || remainingPendingFiles > 0 || hasTextDiff) {
           await createUpdatedEditSubmission(tx, actor, listing, openSnapshot, now);
         } else if (openEdit) {
           if (openSnapshot) {

@@ -7,9 +7,13 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  CalendarDays,
   Check,
+  CheckCircle2,
   ExternalLink,
   GraduationCap,
+  Heart,
+  Inbox,
   ListChecks,
   LogOut,
   MessageSquare,
@@ -35,7 +39,13 @@ import {
 import { ListingGrid, type ListingCardDTO } from '@/components/listing-card';
 import { password as passwordPolicy } from '@/features/auth/policy';
 import type { ForumTopicDTO, ForumTopicSummaryDTO } from '@/features/forum/contracts';
-import { profileInput } from '@/features/profiles/contracts';
+import {
+  CLASS_YEARS,
+  classYearLabel,
+  profileInput,
+  studentStatusLabel,
+  type StudentStatusValue,
+} from '@/features/profiles/contracts';
 import { maskDisplayName, type AvatarKey } from '@/features/profiles/identity';
 import { ProfilePhotoEditor } from './profile-photo';
 import { AvatarBadge, AvatarPicker } from './avatar';
@@ -50,6 +60,11 @@ export type ProfileDTO = {
   departmentId: string | null;
   department: { name: string } | null;
   university: { name: string };
+  studentStatus: StudentStatusValue | null;
+  classYear: number | null;
+  bio: string | null;
+  createdAt: string;
+  completedSharesCount: number;
 };
 
 export type DepartmentOption = {
@@ -64,6 +79,11 @@ export type PublicProfileDTO = {
   photoUrl?: string | null;
   universityName: string;
   departmentName: string | null;
+  studentStatus: StudentStatusValue | null;
+  classYear: number | null;
+  bio: string | null;
+  createdAt: string;
+  completedSharesCount: number;
   isSelf: boolean;
   isBlocked: boolean;
   activeListings: ListingCardDTO[];
@@ -151,7 +171,7 @@ export function ProfileOnboardingForm({
   return (
     <div className="grid gap-5">
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-        <p className="flex items-center gap-2 text-sm font-bold text-[var(--forest)]">
+        <p className="flex items-center gap-2 text-sm font-bold text-[var(--navy)]">
           <ShieldCheck size={18} aria-hidden="true" />
           Öğrenci e-postası doğrulandı
         </p>
@@ -232,6 +252,13 @@ function formatTopicDate(iso: string): string {
   });
 }
 
+function formatMemberSince(iso: string): string {
+  return new Date(iso).toLocaleDateString('tr-TR', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 export function ProfileWorkspace({
   initialProfile,
   initialTopics = [],
@@ -247,6 +274,9 @@ export function ProfileWorkspace({
 }) {
   const router = useRouter();
   const departmentSelectId = useId();
+  const studentStatusSelectId = useId();
+  const classYearSelectId = useId();
+  const bioTextareaId = useId();
   const [profile, setProfile] = useState<ProfileDTO | null>(initialProfile);
   const [topics, setTopics] = useState<ForumTopicSummaryDTO[]>(initialTopics);
   const [resubmittingTopicId, setResubmittingTopicId] = useState<string | null>(null);
@@ -255,6 +285,13 @@ export function ProfileWorkspace({
   const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? '');
   const [avatar, setAvatar] = useState<AvatarKey>(initialProfile?.avatar ?? 'CAT');
   const [departmentId, setDepartmentId] = useState(initialProfile?.departmentId ?? '');
+  const [studentStatus, setStudentStatus] = useState<StudentStatusValue | ''>(
+    initialProfile?.studentStatus ?? '',
+  );
+  const [classYear, setClassYear] = useState(
+    initialProfile?.classYear ? String(initialProfile.classYear) : '',
+  );
+  const [bio, setBio] = useState(initialProfile?.bio ?? '');
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
@@ -276,9 +313,15 @@ export function ProfileWorkspace({
       displayName,
       avatar,
       departmentId: departmentId || null,
+      studentStatus: studentStatus || null,
+      classYear: studentStatus === 'STUDENT' && classYear ? Number(classYear) : null,
+      bio: bio.trim() ? bio : null,
     });
     if (!parsed.success) {
-      setError('Adın 2 ile 60 karakter arasında olmalı ve geçerli karakterler içermelidir.');
+      setError(
+        parsed.error.issues[0]?.message ||
+          'Adın 2 ile 60 karakter arasında olmalı ve geçerli karakterler içermelidir.',
+      );
       return;
     }
 
@@ -292,6 +335,9 @@ export function ProfileWorkspace({
       setDisplayName(updated.displayName);
       setAvatar(updated.avatar);
       setDepartmentId(updated.departmentId ?? '');
+      setStudentStatus(updated.studentStatus ?? '');
+      setClassYear(updated.classYear ? String(updated.classYear) : '');
+      setBio(updated.bio ?? '');
       setNotice('Profil bilgilerin güncellendi.');
       router.refresh();
     } catch (failure) {
@@ -359,7 +405,7 @@ export function ProfileWorkspace({
       <PageContainer size="narrow" className="py-8 sm:py-14">
         <Card className="mx-auto grid max-w-lg gap-5">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[var(--forest)]">
+            <p className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
               İLK ADIM · PROFİLİNİ TAMAMLA
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Kampüs profilini oluştur</h1>
@@ -375,6 +421,9 @@ export function ProfileWorkspace({
               setDisplayName(created.displayName);
               setAvatar(created.avatar);
               setDepartmentId(created.departmentId ?? '');
+              setStudentStatus(created.studentStatus ?? '');
+              setClassYear(created.classYear ? String(created.classYear) : '');
+              setBio(created.bio ?? '');
             }}
           />
         </Card>
@@ -382,11 +431,15 @@ export function ProfileWorkspace({
     );
   }
 
+  const statusText = studentStatusLabel(profile.studentStatus, profile.classYear);
+  const profileMenuItemClass =
+    'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[var(--border)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--navy-soft)] hover:text-[var(--navy)]';
+
   return (
     <PageContainer className="py-7 md:py-10">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[var(--forest)]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
             {profile.university.name} · HESABIM
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight md:text-4xl">Profilim</h1>
@@ -394,18 +447,49 @@ export function ProfileWorkspace({
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/ilan/yeni">
             <Plus size={18} aria-hidden="true" />
-            İlan ver
-          </ButtonLink>
-          <ButtonLink href="/profil/ilanlarim" variant="secondary">
-            <ListChecks size={18} aria-hidden="true" />
-            İlanlarım
-          </ButtonLink>
-          <ButtonLink href="/ayarlar" variant="secondary">
-            <Settings size={18} aria-hidden="true" />
-            Ayarlar
+            İlan paylaş
           </ButtonLink>
         </div>
       </div>
+
+      <nav
+        aria-label="Profil menüsü"
+        className="mb-7 flex flex-wrap gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3"
+      >
+        <Link href="/profil/ilanlarim" className={profileMenuItemClass}>
+          <ListChecks size={17} aria-hidden="true" className="text-[var(--navy)]" />
+          İlanlarım
+        </Link>
+        <Link href="/profil/talepler" className={profileMenuItemClass}>
+          <Inbox size={17} aria-hidden="true" className="text-[var(--navy)]" />
+          Taleplerim
+        </Link>
+        <Link href="/kaydedilenler" className={profileMenuItemClass}>
+          <Heart size={17} aria-hidden="true" className="text-[var(--navy)]" />
+          Favorilerim
+        </Link>
+        <a href="#forum-paylasimlarim" className={profileMenuItemClass}>
+          <MessageSquare size={17} aria-hidden="true" className="text-[var(--navy)]" />
+          Forum paylaşımlarım
+        </a>
+        <a href="#profil-duzenle" className={profileMenuItemClass}>
+          <Pencil size={17} aria-hidden="true" className="text-[var(--navy)]" />
+          Profili düzenle
+        </a>
+        <Link href="/ayarlar" className={profileMenuItemClass}>
+          <Settings size={17} aria-hidden="true" className="text-[var(--navy)]" />
+          Ayarlar
+        </Link>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          disabled={signingOut}
+          className={`${profileMenuItemClass} cursor-pointer disabled:opacity-60`}
+        >
+          <LogOut size={17} aria-hidden="true" className="text-[var(--navy)]" />
+          {signingOut ? 'Çıkış yapılıyor…' : 'Çıkış yap'}
+        </button>
+      </nav>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <div className="grid content-start gap-6">
@@ -415,14 +499,38 @@ export function ProfileWorkspace({
               <div className="min-w-0">
                 <h2 className="break-words text-xl font-extrabold tracking-tight">{profile.displayName}</h2>
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--muted)]">
-                  <GraduationCap size={16} aria-hidden="true" className="shrink-0 text-[var(--forest)]" />
+                  <GraduationCap size={16} aria-hidden="true" className="shrink-0 text-[var(--navy)]" />
                   <span className="break-words">{profile.department?.name ?? 'Bölüm belirtilmedi'}</span>
                 </p>
+                {statusText && (
+                  <p className="mt-1.5">
+                    <StatusBadge label={statusText} tone="neutral" />
+                  </p>
+                )}
               </div>
             </div>
 
+            {profile.bio && (
+              <p className="whitespace-pre-line break-words text-sm leading-relaxed text-[var(--ink)]">
+                {profile.bio}
+              </p>
+            )}
+
+            <dl className="grid gap-2 border-t border-[var(--border)] pt-4 text-sm text-[var(--muted)]">
+              <div className="flex items-center gap-2">
+                <CalendarDays size={16} aria-hidden="true" className="shrink-0 text-[var(--navy)]" />
+                <dt className="sr-only">Katılım tarihi</dt>
+                <dd>Katılım: {formatMemberSince(profile.createdAt)}</dd>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={16} aria-hidden="true" className="shrink-0 text-[var(--navy)]" />
+                <dt className="sr-only">Tamamlanan paylaşım sayısı</dt>
+                <dd>{profile.completedSharesCount} tamamlanan paylaşım</dd>
+              </div>
+            </dl>
+
             <div className="rounded-xl bg-[var(--surface)] p-4">
-              <p className="flex items-center gap-2 text-sm font-bold text-[var(--forest)]">
+              <p className="flex items-center gap-2 text-sm font-bold text-[var(--navy)]">
                 <ShieldCheck size={18} aria-hidden="true" className="shrink-0" />
                 Öğrenci e-postası doğrulandı
               </p>
@@ -437,20 +545,16 @@ export function ProfileWorkspace({
                 Herkese açık profilimi gör
               </ButtonLink>
               {isModerator && (
-                <ButtonLink href="/yonetim" variant="forest">
+                <ButtonLink href="/yonetim" variant="navy">
                   <ShieldAlert size={17} aria-hidden="true" />
                   Yönetim paneli
                 </ButtonLink>
               )}
-              <Button variant="ghost" onClick={handleSignOut} disabled={signingOut}>
-                <LogOut size={17} aria-hidden="true" />
-                {signingOut ? 'Çıkış yapılıyor…' : 'Çıkış yap'}
-              </Button>
             </div>
           </Card>
 
           <Card className="grid gap-4"><ProfilePhotoEditor userId={userId} avatar={profile.avatar} photoId={profile.photoId} photoStatus={profile.photoStatus} onUpdated={(photoId, photoStatus) => setProfile({ ...profile, photoId, photoStatus })} /></Card>
-          <Card className="grid gap-4">
+          <Card id="profil-duzenle" className="grid scroll-mt-24 gap-4">
             <div>
               <h2 className="text-lg font-extrabold tracking-tight">Profil bilgilerini düzenle</h2>
               <p className="mt-1 text-sm text-[var(--muted)]">
@@ -492,6 +596,72 @@ export function ProfileWorkspace({
                 </select>
               </div>
 
+              <div className="campus-field">
+                <label htmlFor={studentStatusSelectId} className="campus-field__label">
+                  Öğrenci / Mezun durumu
+                </label>
+                <select
+                  id={studentStatusSelectId}
+                  name="studentStatus"
+                  className="campus-input"
+                  value={studentStatus}
+                  onChange={(event) => {
+                    const next = event.target.value as StudentStatusValue | '';
+                    setStudentStatus(next);
+                    if (next !== 'STUDENT') {
+                      setClassYear('');
+                    }
+                  }}
+                >
+                  <option value="">Belirtilmedi</option>
+                  <option value="STUDENT">Öğrenci</option>
+                  <option value="GRADUATE">Mezun</option>
+                </select>
+              </div>
+
+              {studentStatus === 'STUDENT' && (
+                <div className="campus-field">
+                  <label htmlFor={classYearSelectId} className="campus-field__label">
+                    Sınıf
+                  </label>
+                  <select
+                    id={classYearSelectId}
+                    name="classYear"
+                    className="campus-input"
+                    value={classYear}
+                    onChange={(event) => setClassYear(event.target.value)}
+                  >
+                    <option value="">Seçilmedi</option>
+                    {CLASS_YEARS.map((year) => (
+                      <option key={year} value={String(year)}>
+                        {classYearLabel(year)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="campus-field">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor={bioTextareaId} className="campus-field__label">
+                    Kısa biyografi (isteğe bağlı)
+                  </label>
+                  <span className="text-xs font-medium text-[var(--muted)]" aria-live="polite">
+                    {bio.length}/280
+                  </span>
+                </div>
+                <textarea
+                  id={bioTextareaId}
+                  name="bio"
+                  className="campus-input"
+                  rows={3}
+                  maxLength={280}
+                  placeholder="İlgi alanlarını, projelerini veya paylaşmak istediğin akademik alanları kısaca yazabilirsin."
+                  value={bio}
+                  onChange={(event) => setBio(event.target.value)}
+                />
+              </div>
+
               {error && (
                 <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                   {error}
@@ -500,7 +670,7 @@ export function ProfileWorkspace({
               {notice && (
                 <p
                   role="status"
-                  className="flex items-center gap-2 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--support)] bg-[var(--support-soft)] px-4 py-3 text-sm font-semibold text-[var(--support-ink)]"
                 >
                   <Check size={18} aria-hidden="true" />
                   {notice}
@@ -527,7 +697,7 @@ export function ProfileWorkspace({
               </div>
               <Link
                 href="/profil/ilanlarim"
-                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--forest)] hover:underline"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--navy)] hover:underline"
               >
                 Tüm ilanları yönet
                 <ArrowRight size={16} aria-hidden="true" />
@@ -571,7 +741,7 @@ export function ProfileWorkspace({
                   <p className="text-sm text-[var(--muted)]">
                     Onay durumu, teslim süreci ve arşivleme işlemleri için ilan yönetimine geçebilirsin.
                   </p>
-                  <ButtonLink href="/profil/ilanlarim" variant="forest" size="sm">
+                  <ButtonLink href="/profil/ilanlarim" variant="navy" size="sm">
                     İlan yönetimine git
                   </ButtonLink>
                 </div>
@@ -580,7 +750,7 @@ export function ProfileWorkspace({
               <EmptyState
                 icon={<BookOpen />}
                 title="Henüz ilanın yok"
-                description="Artık kullanmadığın ders kitaplarını fotoğraflayıp kampüsündeki arkadaşlarınla paylaşabilirsin."
+                description="Kitap, ders notu, araç gereç veya dijital kaynaklarını kampüsündeki arkadaşlarınla paylaşabilirsin."
                 action={
                   <ButtonLink href="/ilan/yeni">
                     <Plus size={18} aria-hidden="true" />
@@ -591,11 +761,15 @@ export function ProfileWorkspace({
             )}
           </section>
 
-          <section aria-labelledby="profil-forum-baslik" className="grid content-start gap-4">
+          <section
+            id="forum-paylasimlarim"
+            aria-labelledby="profil-forum-baslik"
+            className="grid scroll-mt-24 content-start gap-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 id="profil-forum-baslik" className="text-2xl font-extrabold tracking-tight">
-                  Forum konularım
+                  Forum paylaşımlarım
                 </h2>
                 <p className="mt-1 text-sm text-[var(--muted)]">
                   Açtığın forum konularının onay durumunu ve düzenleme bildirimlerini takip et.
@@ -603,7 +777,7 @@ export function ProfileWorkspace({
               </div>
               <Link
                 href="/forum/yeni"
-                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--forest)] hover:underline"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-[var(--navy)] hover:underline"
               >
                 <Plus size={16} aria-hidden="true" />
                 Yeni konu aç
@@ -618,7 +792,7 @@ export function ProfileWorkspace({
             {topicNotice && (
               <p
                 role="status"
-                className="flex items-center gap-2 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+                className="flex items-center gap-2 rounded-lg border border-[var(--support)] bg-[var(--support-soft)] px-4 py-3 text-sm font-semibold text-[var(--support-ink)]"
               >
                 <Check size={18} aria-hidden="true" />
                 {topicNotice}
@@ -660,7 +834,7 @@ export function ProfileWorkspace({
                       <div className="min-w-0">
                         <Link
                           href={`/forum/konu/${topic.id}`}
-                          className="block break-words text-base font-extrabold text-[var(--ink)] hover:text-[var(--forest)] hover:underline"
+                          className="block break-words text-base font-extrabold text-[var(--ink)] hover:text-[var(--navy)] hover:underline"
                         >
                           {topic.title ?? 'Kaldırılmış forum konusu'}
                         </Link>
@@ -808,20 +982,46 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
             </div>
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
               <span className="inline-flex items-center gap-1.5">
-                <UserRound size={15} aria-hidden="true" className="text-[var(--forest)]" />
+                <UserRound size={15} aria-hidden="true" className="text-[var(--navy)]" />
                 {profile.universityName}
               </span>
               {profile.departmentName && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1.5">
-                    <GraduationCap size={16} aria-hidden="true" className="text-[var(--forest)]" />
+                    <GraduationCap size={16} aria-hidden="true" className="text-[var(--navy)]" />
                     {profile.departmentName}
                   </span>
                 </>
               )}
+              {studentStatusLabel(profile.studentStatus, profile.classYear) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <StatusBadge
+                    label={studentStatusLabel(profile.studentStatus, profile.classYear)!}
+                    tone="neutral"
+                  />
+                </>
+              )}
             </p>
-            <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-[var(--forest)]">
+            {profile.bio && (
+              <p className="mt-3 max-w-prose whitespace-pre-line break-words text-sm leading-relaxed text-[var(--ink)]">
+                {profile.bio}
+              </p>
+            )}
+            <dl className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-[var(--muted)]">
+              <div className="inline-flex items-center gap-1.5">
+                <CalendarDays size={15} aria-hidden="true" className="text-[var(--navy)]" />
+                <dt className="sr-only">Katılım tarihi</dt>
+                <dd>Katılım: {formatMemberSince(profile.createdAt)}</dd>
+              </div>
+              <div className="inline-flex items-center gap-1.5">
+                <CheckCircle2 size={15} aria-hidden="true" className="text-[var(--navy)]" />
+                <dt className="sr-only">Tamamlanan paylaşım sayısı</dt>
+                <dd>{profile.completedSharesCount} tamamlanan paylaşım</dd>
+              </div>
+            </dl>
+            <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-[var(--navy)]">
               <ShieldCheck size={18} aria-hidden="true" className="shrink-0" />
               Öğrenci e-postası doğrulandı
             </p>
@@ -834,7 +1034,7 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
         <div className="flex flex-wrap gap-2">
           {profile.isSelf ? (
             <>
-              <ButtonLink href="/profil" variant="secondary">
+              <ButtonLink href="/profil#profil-duzenle" variant="secondary">
                 Profilimi düzenle
               </ButtonLink>
               <ButtonLink href="/profil/ilanlarim">İlanlarımı yönet</ButtonLink>
@@ -859,18 +1059,18 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
       {notice && (
         <p
           role="status"
-          className="mb-5 rounded-lg border border-green-200 bg-[#eaf3cc] px-4 py-3 text-sm font-semibold text-[#233512]"
+          className="mb-5 rounded-lg border border-[var(--support)] bg-[var(--support-soft)] px-4 py-3 text-sm font-semibold text-[var(--support-ink)]"
         >
           {notice}
         </p>
       )}
 
-      <section aria-labelledby="aktif-ilanlar-baslik">
+      <section aria-labelledby="yayindaki-ilanlar-baslik">
         <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="aktif-ilanlar-baslik" className="text-2xl font-extrabold tracking-tight">
-            Aktif ilanlar
+          <h2 id="yayindaki-ilanlar-baslik" className="text-2xl font-extrabold tracking-tight">
+            Yayındaki ilanlar
           </h2>
-          <p className="text-sm text-[var(--muted)]">{listings.length} aktif ilan</p>
+          <p className="text-sm text-[var(--muted)]">{listings.length} yayında ilan</p>
         </div>
 
         {listings.length > 0 ? (
@@ -881,17 +1081,17 @@ export function PublicProfileView({ profile }: { profile: PublicProfileDTO }) {
         ) : (
           <EmptyState
             icon={<BookOpen />}
-            title="Şu an aktif ilan yok"
+            title="Şu an yayında ilan yok"
             description={
               profile.isSelf
-                ? 'Paylaştığın ders kitabı ilanları onaylandıktan sonra burada görünür.'
-                : 'Bu üyenin şu anda yayında olan bir ders kitabı ilanı bulunmuyor.'
+                ? 'Paylaştığın ilanlar onaylandıktan sonra burada görünür.'
+                : 'Bu üyenin şu anda yayında olan bir ilanı bulunmuyor.'
             }
             action={
               profile.isSelf ? (
                 <ButtonLink href="/ilan/yeni">
                   <Plus size={18} aria-hidden="true" />
-                  İlan oluştur
+                  İlan paylaş
                 </ButtonLink>
               ) : (
                 <ButtonLink href="/kesfet" variant="secondary">

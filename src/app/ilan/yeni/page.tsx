@@ -4,12 +4,12 @@ import { LoginRequired } from '@/components/login-required';
 import { getCampusPageActor } from '@/lib/campus-page';
 
 export const metadata: Metadata = {
-  title: 'İlan ver',
+  title: 'İlan paylaş',
 };
 
 export default async function NewListingPage() {
   if (!(await getCampusPageActor('/ilan/yeni'))) {
-    return <LoginRequired title="İlan vermek için giriş yap" path={'/ilan/yeni'} />;
+    return <LoginRequired title="İlan paylaşmak için giriş yap" path={'/ilan/yeni'} />;
   }
   return <ListingEditor />;
 }

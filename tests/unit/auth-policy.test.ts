@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   authOperation,
+  passwordChangeBody,
   passwordLoginBody,
   resetPasswordBody,
   passwordSetupBody,
@@ -149,12 +150,38 @@ describe('password boundaries', () => {
     expect(passwordLoginBody.safeParse({ email, password: '1234567890', role: 'ADMIN' }).success).toBe(false);
     expect(passwordSetupBody.safeParse({ newPassword: 'x'.repeat(129) }).success).toBe(false);
     expect(resetPasswordBody.safeParse({ email: 'test@gmail.com', otp: '123456', password: '1234567890' }).success).toBe(false);
+    expect(passwordChangeBody.parse({ currentPassword: 'old-password-123', newPassword: 'new-password-456' })).toEqual({
+      currentPassword: 'old-password-123',
+      newPassword: 'new-password-456',
+    });
+    expect(
+      passwordChangeBody.parse({
+        currentPassword: 'old-password-123',
+        newPassword: 'new-password-456',
+        revokeOtherSessions: false,
+      }),
+    ).toEqual({
+      currentPassword: 'old-password-123',
+      newPassword: 'new-password-456',
+      revokeOtherSessions: false,
+    });
+    expect(passwordChangeBody.safeParse({ currentPassword: '', newPassword: 'new-password-456' }).success).toBe(false);
+    expect(passwordChangeBody.safeParse({ currentPassword: 'old-password-123', newPassword: 'short' }).success).toBe(false);
+    expect(
+      passwordChangeBody.safeParse({ currentPassword: 'old-password-123', newPassword: 'new-password-456', role: 'ADMIN' }).success,
+    ).toBe(false);
   });
   it('exposes only the explicit password routes and keeps alternate account mutation paths closed', () => {
-    for (const [path, operation] of [['sign-in/email','login'], ['set-password','setup'], ['email-otp/request-password-reset','reset-send'], ['email-otp/reset-password','reset-verify']]) {
+    for (const [path, operation] of [
+      ['sign-in/email', 'login'],
+      ['set-password', 'setup'],
+      ['change-password', 'change-password'],
+      ['email-otp/request-password-reset', 'reset-send'],
+      ['email-otp/reset-password', 'reset-verify'],
+    ]) {
       expect(authOperation('POST', new URL('https://example.invalid/api/auth/' + path))).toBe(operation);
     }
-    for (const path of ['sign-up/email','change-email','change-password','reset-password','email-otp/check-verification-otp']) {
+    for (const path of ['sign-up/email', 'change-email', 'reset-password', 'email-otp/check-verification-otp']) {
       expect(authOperation('POST', new URL('https://example.invalid/api/auth/' + path))).toBeUndefined();
     }
   });

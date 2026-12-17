@@ -11,7 +11,8 @@ import { AppError, assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
 import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { discardStoredListingImage } from '@/lib/storage';
+import { discardStoredListingFile, discardStoredListingImage } from '@/lib/storage';
+import { resolveMaterialType } from './categories';
 import {
   assertListingApproved,
   assertListingEditable,
@@ -25,7 +26,9 @@ import {
   listingDeliverySchema,
   listingStateSchema,
   marketplaceIdSchema,
+  maxListingFiles,
   ownListingsSchema,
+  submitListingSchema,
   updateListingSchema,
   type GuestListingDetailDTO,
   type ListingDetailDTO,
@@ -51,20 +54,40 @@ const publishContentSchema = z.object({
   description: z.string().min(10, 'Açıklama en az 10 karakter olmalı.'),
 });
 
-/** Books have no price (ADR-013): a listing is either a giveaway (FREE) or a swap (SWAP), priceKurus is always 0. */
+/** Kampüs360 listings carry no price or swap mode (ADR-018): server always writes FREE / 0. */
 function listingChanges(input: UpdateListingInput, current?: Listing) {
-  const priceMode = input.priceMode ?? (current?.priceMode === 'SWAP' ? 'SWAP' : 'FREE');
-  const priceKurus = 0;
+  const category = input.category ?? current?.category ?? 'BOOK';
+  const materialType = resolveMaterialType(
+    category,
+    input.materialType !== undefined ? input.materialType : current?.materialType,
+  );
+  const condition =
+    materialType === 'DIGITAL' ? null : (input.condition ?? current?.condition ?? 'GOOD');
+  const rightsConfirmedAt =
+    materialType === 'PHYSICAL'
+      ? null
+      : input.rightsConfirmed === true
+        ? (current?.rightsConfirmedAt ?? new Date())
+        : input.rightsConfirmed === false
+          ? null
+          : (current?.rightsConfirmedAt ?? null);
 
   return {
     title: input.title ?? current?.title ?? '',
     description: input.description ?? current?.description ?? '',
-    category: input.category ?? current?.category ?? 'BOOK',
-    condition: input.condition ?? current?.condition ?? 'GOOD',
+    category,
+    materialType,
+    condition,
     courseId: input.courseId === undefined ? current?.courseId ?? null : input.courseId,
-    priceMode,
-    priceKurus,
+    rightsConfirmedAt,
+    priceMode: 'FREE' as const,
+    priceKurus: 0,
   };
+}
+
+function sameFieldValue(a: unknown, b: unknown): boolean {
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  return a === b;
 }
 
 async function assertCampusCourse(tx: Prisma.TransactionClient, actor: Actor, courseId: string | null) {
@@ -203,7 +226,9 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
     // Case 1: DRAFT or REJECTED — apply directly on the listing; user separately submits for review.
     if (current.moderationStatus === 'DRAFT' || current.moderationStatus === 'REJECTED') {
       const data = listingChanges(update, current);
-      const hasChanges = Object.entries(data).some(([key, value]) => current[key as keyof typeof data] !== value);
+      const hasChanges = Object.entries(data).some(
+        ([key, value]) => !sameFieldValue(current[key as keyof typeof data], value),
+      );
       if (!hasChanges) return readDetail(tx, actor, listingId);
 
       if (data.courseId !== current.courseId) await assertCampusCourse(tx, actor, data.courseId);
@@ -218,11 +243,47 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
     // Case 2: PENDING (initial review) — apply directly on the listing and replace open INITIAL submission.
     if (current.moderationStatus === 'PENDING') {
       const data = listingChanges(update, current);
-      const hasChanges = Object.entries(data).some(([key, value]) => current[key as keyof typeof data] !== value);
+      const hasChanges = Object.entries(data).some(
+        ([key, value]) => !sameFieldValue(current[key as keyof typeof data], value),
+      );
       if (!hasChanges) return readDetail(tx, actor, listingId);
 
       publishContentSchema.parse(data);
       if (data.courseId !== current.courseId) await assertCampusCourse(tx, actor, data.courseId);
+
+      const [liveImages, liveFiles] = await Promise.all([
+        tx.listingImage.findMany({
+          where: { listingId, revisionState: 'LIVE' },
+          orderBy: { order: 'asc' },
+          select: { id: true },
+        }),
+        tx.listingFile.findMany({
+          where: { listingId, revisionState: 'LIVE' },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { id: true },
+        }),
+      ]);
+
+      if (data.materialType === 'DIGITAL') {
+        assert(
+          data.rightsConfirmedAt,
+          'RIGHTS_CONFIRMATION_REQUIRED',
+          'Dijital kaynak paylaşmak için telif ve paylaşım hakkı onayını işaretlemelisin.',
+          400,
+        );
+        assert(
+          liveFiles.length >= 1,
+          'FILE_REQUIRED',
+          'Dijital ilan göndermek için en az 1 dosya yüklemelisin.',
+          400,
+        );
+        assert(
+          liveFiles.length <= maxListingFiles,
+          'FILE_LIMIT',
+          'İlana en fazla 5 dosya eklenebilir.',
+          409,
+        );
+      }
 
       await tx.listing.update({
         where: { id: listingId },
@@ -231,14 +292,7 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
 
       const now = new Date();
       await supersedePendingListingSubmissions(tx, listingId, now);
-      const [revision, liveImages] = await Promise.all([
-        nextListingSubmissionRevision(tx, listingId),
-        tx.listingImage.findMany({
-          where: { listingId, revisionState: 'LIVE' },
-          orderBy: { order: 'asc' },
-          select: { id: true },
-        }),
-      ]);
+      const revision = await nextListingSubmissionRevision(tx, listingId);
       await tx.moderationSubmission.create({
         data: {
           universityId: actor.universityId,
@@ -247,7 +301,10 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
           listingId,
           authorId: actor.userId,
           revision,
-          snapshot: buildListingSnapshot(data, { imageIds: liveImages.map((img) => img.id) }),
+          snapshot: buildListingSnapshot(data, {
+            imageIds: liveImages.map((img) => img.id),
+            fileIds: liveFiles.map((file) => file.id),
+          }),
           decision: 'PENDING',
           submittedAt: now,
         },
@@ -268,35 +325,57 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
           title: openSnapshot.title,
           description: openSnapshot.description,
           category: openSnapshot.category,
+          materialType: openSnapshot.materialType,
           condition: openSnapshot.condition,
           courseId: openSnapshot.courseId,
-          priceMode: openSnapshot.priceMode === 'SWAP' ? ('SWAP' as const) : ('FREE' as const),
+          priceMode: 'FREE' as const,
         }
       : {
           title: current.title,
           description: current.description,
           category: current.category,
+          materialType: current.materialType,
           condition: current.condition,
           courseId: current.courseId,
-          priceMode: current.priceMode === 'SWAP' ? ('SWAP' as const) : ('FREE' as const),
+          priceMode: 'FREE' as const,
         };
 
+    const mergedCategory = update.category ?? base.category;
+    const mergedMaterialType = resolveMaterialType(
+      mergedCategory,
+      update.materialType !== undefined ? update.materialType : base.materialType,
+    );
+    const mergedCondition =
+      mergedMaterialType === 'DIGITAL' ? null : (update.condition ?? base.condition ?? 'GOOD');
     const merged = {
       title: update.title ?? base.title,
       description: update.description ?? base.description,
-      category: update.category ?? base.category,
-      condition: update.condition ?? base.condition,
+      category: mergedCategory,
+      materialType: mergedMaterialType,
+      condition: mergedCondition,
       courseId: update.courseId === undefined ? base.courseId : update.courseId,
-      priceMode: update.priceMode ?? base.priceMode,
+      priceMode: 'FREE' as const,
     };
+
+    const nextRightsConfirmedAt =
+      merged.materialType === 'PHYSICAL'
+        ? null
+        : update.rightsConfirmed === true
+          ? (current.rightsConfirmedAt ?? new Date())
+          : update.rightsConfirmed === false
+            ? null
+            : current.rightsConfirmedAt;
+    const rightsChanged = !sameFieldValue(current.rightsConfirmedAt, nextRightsConfirmedAt);
 
     const changedFromBase =
       merged.title !== base.title ||
       merged.description !== base.description ||
       merged.category !== base.category ||
+      merged.materialType !== base.materialType ||
       merged.condition !== base.condition ||
       merged.courseId !== base.courseId ||
-      merged.priceMode !== base.priceMode;
+      rightsChanged ||
+      current.priceMode !== 'FREE';
     if (!changedFromBase) return readDetail(tx, actor, listingId);
 
     publishContentSchema.parse(merged);
@@ -304,18 +383,46 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
       await assertCampusCourse(tx, actor, merged.courseId);
     }
 
-    const images = await tx.listingImage.findMany({
-      where: { listingId },
-      orderBy: { order: 'asc' },
-      select: { id: true, revisionState: true },
-    });
+    const [images, files] = await Promise.all([
+      tx.listingImage.findMany({
+        where: { listingId },
+        orderBy: { order: 'asc' },
+        select: { id: true, revisionState: true },
+      }),
+      tx.listingFile.findMany({
+        where: { listingId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, revisionState: true },
+      }),
+    ]);
     const proposedImageIds = images.filter((img) => img.revisionState === 'PROPOSED').map((img) => img.id);
     const deletedImageIds = images.filter((img) => img.revisionState === 'PROPOSED_DELETE').map((img) => img.id);
-    const effectiveIds = images.filter((img) => img.revisionState !== 'PROPOSED_DELETE').map((img) => img.id);
+    const effectiveImageIds = images.filter((img) => img.revisionState !== 'PROPOSED_DELETE').map((img) => img.id);
     const hasPendingImageChanges = proposedImageIds.length > 0 || deletedImageIds.length > 0;
+
+    const proposedFileIds = files.filter((file) => file.revisionState === 'PROPOSED').map((file) => file.id);
+    const deletedFileIds = files.filter((file) => file.revisionState === 'PROPOSED_DELETE').map((file) => file.id);
+    const effectiveFileIds = files.filter((file) => file.revisionState !== 'PROPOSED_DELETE').map((file) => file.id);
+    const hasPendingFileChanges = proposedFileIds.length > 0 || deletedFileIds.length > 0;
+
+    if (merged.materialType === 'DIGITAL') {
+      assert(
+        nextRightsConfirmedAt,
+        'RIGHTS_CONFIRMATION_REQUIRED',
+        'Dijital kaynak paylaşmak için telif ve paylaşım hakkı onayını işaretlemelisin.',
+        400,
+      );
+      assert(
+        effectiveFileIds.length >= 1,
+        'FILE_REQUIRED',
+        'Dijital ilan göndermek için en az 1 dosya yüklemelisin.',
+        400,
+      );
+    }
+
     const significantText = isSignificantListingEdit(current, merged);
 
-    if (!significantText && !hasPendingImageChanges) {
+    if (!significantText && !hasPendingImageChanges && !hasPendingFileChanges) {
       const now = new Date();
       if (openEdit) {
         await tx.moderationSubmission.update({
@@ -323,17 +430,32 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
           data: { decision: 'WITHDRAWN', decidedAt: now },
         });
       }
-      const currentPriceMode = current.priceMode === 'SWAP' ? 'SWAP' : 'FREE';
-      if (merged.priceMode !== currentPriceMode) {
+      if (rightsChanged || current.priceMode !== 'FREE') {
         await tx.listing.update({
           where: { id: listingId },
-          data: { priceMode: merged.priceMode, priceKurus: 0 },
+          data: {
+            ...(rightsChanged ? { rightsConfirmedAt: nextRightsConfirmedAt } : {}),
+            ...(current.priceMode !== 'FREE' ? { priceMode: 'FREE', priceKurus: 0 } : {}),
+          },
         });
       }
       return readDetail(tx, actor, listingId);
     }
 
-    // Live Listing row is intentionally NOT modified here.
+    // Record non-significant rights confirmation timestamp if an APPROVED digital listing lacked one.
+    if (
+      merged.materialType === 'DIGITAL' &&
+      update.rightsConfirmed === true &&
+      !current.rightsConfirmedAt &&
+      nextRightsConfirmedAt
+    ) {
+      await tx.listing.update({
+        where: { id: listingId },
+        data: { rightsConfirmedAt: nextRightsConfirmedAt },
+      });
+    }
+
+    // Live Listing content columns are intentionally NOT modified here.
     const now = new Date();
     await supersedePendingListingSubmissions(tx, listingId, now);
     const revision = await nextListingSubmissionRevision(tx, listingId);
@@ -346,9 +468,12 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
         authorId: actor.userId,
         revision,
         snapshot: buildListingSnapshot(merged, {
-          imageIds: effectiveIds,
+          imageIds: effectiveImageIds,
           proposedImageIds,
           deletedImageIds,
+          fileIds: effectiveFileIds,
+          proposedFileIds,
+          deletedFileIds,
         }),
         decision: 'PENDING',
         submittedAt: now,
@@ -362,6 +487,12 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
         data: { pendingSubmissionId: submission.id },
       });
     }
+    if (hasPendingFileChanges) {
+      await tx.listingFile.updateMany({
+        where: { listingId, revisionState: { in: ['PROPOSED', 'PROPOSED_DELETE'] } },
+        data: { pendingSubmissionId: submission.id },
+      });
+    }
 
     await notifyListingEditSubmitted(tx, actor, { id: current.id, title: current.title }, submission.id);
     return readDetail(tx, actor, listingId);
@@ -370,7 +501,7 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
 
 export async function deleteListing(actor: Actor, id: string): Promise<void> {
   const listingId = marketplaceIdSchema.parse(id);
-  const images = await db.$transaction(async (tx) => {
+  const { images, files } = await db.$transaction(async (tx) => {
     const listing = await lockOwnedListing(tx, actor, listingId);
     assert(
       listing.status === 'DRAFT' && listing.moderationStatus === 'DRAFT',
@@ -378,21 +509,27 @@ export async function deleteListing(actor: Actor, id: string): Promise<void> {
       'Yalnızca taslak ilanlar silinebilir.',
       409,
     );
-    const { images } = await tx.listing.delete({
+    return tx.listing.delete({
       where: { id: listingId },
-      select: { images: { select: { storageKey: true } } },
+      select: {
+        images: { select: { storageKey: true } },
+        files: { select: { storageKey: true } },
+      },
     });
-    return images;
   });
-  await Promise.all(images.map(({ storageKey }) => discardStoredListingImage(storageKey)));
+  await Promise.all([
+    ...images.map(({ storageKey }) => discardStoredListingImage(storageKey)),
+    ...files.map(({ storageKey }) => discardStoredListingFile(storageKey)),
+  ]);
 }
 
 /**
  * Submit a DRAFT or REJECTED listing for mandatory moderator approval ("Onaya gönder").
  * Idempotent when already PENDING.
  */
-export async function publishListing(actor: Actor, id: string): Promise<ListingDetailDTO> {
+export async function publishListing(actor: Actor, id: string, rawInput?: unknown): Promise<ListingDetailDTO> {
   const listingId = marketplaceIdSchema.parse(id);
+  const input = submitListingSchema.parse(rawInput);
   return db.$transaction(async (tx) => {
     const listing = await lockOwnedListing(tx, actor, listingId);
 
@@ -417,15 +554,45 @@ export async function publishListing(actor: Actor, id: string): Promise<ListingD
     publishContentSchema.parse(listing);
 
     const now = new Date();
-    await supersedePendingListingSubmissions(tx, listing.id, now);
-    const [revision, liveImages] = await Promise.all([
-      nextListingSubmissionRevision(tx, listing.id),
+    const [liveImages, liveFiles] = await Promise.all([
       tx.listingImage.findMany({
         where: { listingId: listing.id, revisionState: 'LIVE' },
         orderBy: { order: 'asc' },
         select: { id: true },
       }),
+      tx.listingFile.findMany({
+        where: { listingId: listing.id, revisionState: 'LIVE' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      }),
     ]);
+
+    let rightsConfirmedAt: Date | null = null;
+    if (listing.materialType === 'DIGITAL') {
+      rightsConfirmedAt = listing.rightsConfirmedAt ?? (input?.rightsConfirmed === true ? now : null);
+      if (!rightsConfirmedAt) {
+        throw new AppError(
+          'RIGHTS_CONFIRMATION_REQUIRED',
+          'Dijital kaynak paylaşmak için telif ve paylaşım hakkı onayını işaretlemelisin.',
+          400,
+        );
+      }
+      assert(
+        liveFiles.length >= 1,
+        'FILE_REQUIRED',
+        'Dijital ilan göndermek için en az 1 dosya yüklemelisin.',
+        400,
+      );
+      assert(
+        liveFiles.length <= maxListingFiles,
+        'FILE_LIMIT',
+        'İlana en fazla 5 dosya eklenebilir.',
+        409,
+      );
+    }
+
+    await supersedePendingListingSubmissions(tx, listing.id, now);
+    const revision = await nextListingSubmissionRevision(tx, listing.id);
 
     await tx.listing.update({
       where: { id: listing.id },
@@ -434,6 +601,9 @@ export async function publishListing(actor: Actor, id: string): Promise<ListingD
         moderationStatus: 'PENDING',
         submittedAt: now,
         rejectionReason: null,
+        priceMode: 'FREE',
+        priceKurus: 0,
+        ...(rightsConfirmedAt ? { rightsConfirmedAt } : {}),
       },
     });
 
@@ -450,11 +620,15 @@ export async function publishListing(actor: Actor, id: string): Promise<ListingD
             title: listing.title,
             description: listing.description,
             category: listing.category,
+            materialType: listing.materialType,
             condition: listing.condition,
             courseId: listing.courseId,
-            priceMode: listing.priceMode,
+            priceMode: 'FREE',
           },
-          { imageIds: liveImages.map((img) => img.id) },
+          {
+            imageIds: liveImages.map((img) => img.id),
+            fileIds: liveFiles.map((file) => file.id),
+          },
         ),
         decision: 'PENDING',
         submittedAt: now,
@@ -495,6 +669,13 @@ export async function changeListingState(actor: Actor, id: string, input: unknow
   return db.$transaction(async (tx) => {
     const listing = await lockOwnedListing(tx, actor, listingId);
     assertListingApproved(listing.moderationStatus);
+    if (listing.materialType === 'DIGITAL' && (action === 'RESERVE' || action === 'SOLD')) {
+      throw new AppError(
+        'DIGITAL_LISTING_NO_HANDOVER',
+        'Dijital kaynaklarda ayırma veya fiziksel teslim işlemi yapılmaz.',
+        409,
+      );
+    }
 
     const data: Prisma.ListingUncheckedUpdateInput = {};
     const active = listing.status === 'ACTIVE';
@@ -516,7 +697,7 @@ export async function changeListingState(actor: Actor, id: string, input: unknow
               select: { id: true, conversationId: true, proposerId: true, recipientId: true },
             })
           : null;
-        assert(agreement, 'AGREEMENT_REQUIRED', 'Kitabı ayırmak için önce bir talebi kabul et.', 409);
+        assert(agreement, 'AGREEMENT_REQUIRED', 'Materyali ayırmak için önce bir talebi kabul et.', 409);
         acceptedOffer = agreement;
         data.status = 'RESERVED';
         break;
@@ -615,7 +796,15 @@ export async function confirmListingDelivery(actor: Actor, id: string, input: un
     assertListingFound(await lockListing(tx, listingId));
     const listing = await tx.listing.findFirst({
       where: { id: listingId, universityId: actor.universityId },
-      select: { id: true, title: true, status: true, moderationStatus: true, sellerId: true, acceptedOfferId: true },
+      select: {
+        id: true,
+        title: true,
+        materialType: true,
+        status: true,
+        moderationStatus: true,
+        sellerId: true,
+        acceptedOfferId: true,
+      },
     });
     assertListingFound(listing);
     const agreement = listing.acceptedOfferId
@@ -632,6 +821,12 @@ export async function confirmListingDelivery(actor: Actor, id: string, input: un
     // Non-parties learn nothing about the agreement.
     assert(isGiver || isReceiver, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
     assertListingApproved(listing.moderationStatus);
+    assert(
+      listing.materialType === 'PHYSICAL',
+      'DIGITAL_LISTING_NO_HANDOVER',
+      'Dijital kaynaklarda ayırma veya fiziksel teslim işlemi yapılmaz.',
+      409,
+    );
     if (listing.status === 'SOLD') return readDetail(tx, actor, listingId);
     assert(
       agreement && receiverId && (listing.status === 'ACTIVE' || listing.status === 'RESERVED'),
@@ -642,7 +837,7 @@ export async function confirmListingDelivery(actor: Actor, id: string, input: un
     assert(
       action === 'DELIVERED' ? isGiver : isReceiver,
       'DELIVERY_FORBIDDEN',
-      action === 'DELIVERED' ? '"Teslim ettim" yalnızca kitabı veren kişi içindir.' : '"Teslim aldım" yalnızca kitabı alan kişi içindir.',
+      action === 'DELIVERED' ? '"Teslim ettim" yalnızca materyali veren kişi içindir.' : '"Teslim aldım" yalnızca materyali alan kişi içindir.',
       403,
     );
 
@@ -663,12 +858,12 @@ export async function confirmListingDelivery(actor: Actor, id: string, input: un
       type: 'SYSTEM',
       title: completed
         ? 'Teslim tamamlandı'
-        : isGiver ? 'Kitabı teslim ettiğini bildirdi' : 'Kitabı teslim aldığını bildirdi',
+        : isGiver ? 'Materyali teslim ettiğini bildirdi' : 'Materyali teslim aldığını bildirdi',
       body: completed
         ? `${listing.title} için iki taraf da teslimi onayladı.`
         : isGiver
-          ? `${listing.title} kitabını aldıysan ilan sayfasından "Teslim aldım" de.`
-          : `${listing.title} kitabını teslim ettiysen ilan sayfasından "Teslim ettim" de.`,
+          ? `${listing.title} materyalini aldıysan ilan sayfasından "Teslim aldım" de.`
+          : `${listing.title} materyalini teslim ettiysen ilan sayfasından "Teslim ettim" de.`,
       href: `/ilan/${listingId}`,
     });
     const payload = {

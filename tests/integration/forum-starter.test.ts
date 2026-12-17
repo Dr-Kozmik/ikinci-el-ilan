@@ -16,16 +16,18 @@ afterAll(async () => {
 const run = (universityId: string) => db.$transaction((tx) => ensureStarterForumCategories(tx, universityId));
 
 describe('starter forum categories (prisma/bootstrap-campus.ts)', () => {
-  it('creates the six ACTIVE categories once; the second run changes nothing', async () => {
+  it('creates the eight ACTIVE categories once; the second run changes nothing', async () => {
     const { id } = await f.university();
-    expect(await run(id)).toBe(6);
+    expect(await run(id)).toBe(8);
     const first = await db.forumCategory.findMany({ where: { universityId: id }, orderBy: { sortOrder: 'asc' } });
     expect(first.map((c) => [c.slug, c.name])).toEqual([
       ['genel', 'Genel'],
       ['ders-yardimi', 'Ders Yardımı'],
+      ['akademik-kaynaklar', 'Akademik Kaynaklar'],
       ['kampus-yasami', 'Kampüs Yaşamı'],
       ['kitap-ve-notlar', 'Kitap ve Notlar'],
       ['staj-ve-kariyer', 'Staj ve Kariyer'],
+      ['muhendislik-projeleri-ve-takimlar', 'Mühendislik Projeleri ve Takımlar'],
       ['oneri-ve-geri-bildirim', 'Öneri ve Geri Bildirim'],
     ]);
     expect(first.every((c) => c.archivedAt === null && c.description.length > 0)).toBe(true);
@@ -49,14 +51,14 @@ describe('starter forum categories (prisma/bootstrap-campus.ts)', () => {
   it('skips a starter whose name a member already created under another slug', async () => {
     const { id } = await f.university();
     await f.category({ universityId: id, slug: 'ders-yardimi-2', name: 'ders yardimi' });
-    expect(await run(id)).toBe(5);
+    expect(await run(id)).toBe(7);
     expect(await db.forumCategory.count({ where: { universityId: id, slug: 'ders-yardimi' } })).toBe(0);
   });
 
   it('keeps campuses apart and tolerates concurrent runs', async () => {
     const [a, b] = [(await f.university()).id, (await f.university()).id];
     await Promise.all([run(a), run(a), run(b)]);
-    expect(await db.forumCategory.count({ where: { universityId: a } })).toBe(6);
-    expect(await db.forumCategory.count({ where: { universityId: b } })).toBe(6);
+    expect(await db.forumCategory.count({ where: { universityId: a } })).toBe(8);
+    expect(await db.forumCategory.count({ where: { universityId: b } })).toBe(8);
   });
 });

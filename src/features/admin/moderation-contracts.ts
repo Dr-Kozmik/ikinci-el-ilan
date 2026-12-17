@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import type {
+  ListingCategoryValue,
+  ListingFileKindValue,
+  ListingMaterialTypeValue,
+} from '@/features/listings/categories';
 import type { ForumTopicSnapshot, ListingSnapshot } from '@/features/moderation/snapshots';
 import type { AdminPageDTO, AdminPersonDTO } from './contracts';
 
@@ -148,6 +153,16 @@ export type ModerationSubmissionImageDTO = {
   revisionState: ListingImageRevisionStateValue;
 };
 
+export type ModerationSubmissionFileDTO = {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  fileKind: ListingFileKindValue;
+  downloadUrl: string;
+  revisionState: ListingImageRevisionStateValue;
+};
+
 export type ModerationSubmissionHistoryItemDTO = {
   id: string;
   kind: SubmissionKindValue;
@@ -165,8 +180,10 @@ export type ModerationSubmissionTargetListingDTO = {
   id: string;
   title: string;
   description: string;
-  category: 'BOOK';
-  condition: 'LIKE_NEW' | 'GOOD' | 'FAIR';
+  category: ListingCategoryValue;
+  materialType: ListingMaterialTypeValue;
+  condition: 'LIKE_NEW' | 'GOOD' | 'FAIR' | null;
+  rightsConfirmedAt: string | null;
   courseId: string | null;
   courseCode: string | null;
   courseName: string | null;
@@ -224,6 +241,7 @@ export type ModerationSubmissionDetailDTO = {
   targetCurrent: ModerationSubmissionTargetCurrentDTO | null;
   diff: ModerationSubmissionDiffFieldDTO[];
   images: ModerationSubmissionImageDTO[];
+  files: ModerationSubmissionFileDTO[];
   history: ModerationSubmissionHistoryItemDTO[];
 };
 

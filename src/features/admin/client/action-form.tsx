@@ -15,7 +15,7 @@ type Props = {
   reasonLabel?: string;
   /** No free-text field (e.g. simple confirm buttons). */
   noReason?: boolean;
-  tone?: 'forest' | 'secondary' | 'primary';
+  tone?: 'navy' | 'secondary' | 'primary';
   /** Maps raw form values to the request body (e.g. `durationDays: 'permanent'` -> null). */
   transform?: (values: Record<string, string>) => Record<string, unknown>;
   onDone?: (result: unknown) => void;
@@ -31,7 +31,7 @@ export function ActionForm({
   reasonName = 'reason',
   reasonLabel = 'Gerekçe',
   noReason,
-  tone = 'forest',
+  tone = 'navy',
   transform,
   onDone,
   minLength = 10,

@@ -8,6 +8,8 @@ import type {
   ListingCardDTO,
   ListingDeliveryDTO,
   ListingDetailDTO,
+  ListingFileDTO,
+  ListingFileKindValue,
   ListingImageDTO,
   ListingImageRevisionStateValue,
   ListingRequestDTO,
@@ -23,16 +25,32 @@ export const approvedImageWhere = {
   revisionState: { in: ['LIVE', 'PROPOSED_DELETE'] },
 } satisfies Prisma.ListingImageWhereInput;
 
+/**
+ * Digital files currently live on a published listing.
+ * PROPOSED files are never exposed to non-owner non-staff viewers; PROPOSED_DELETE stays live until EDIT approval.
+ */
+export const liveFileWhere = {
+  revisionState: { in: ['LIVE', 'PROPOSED_DELETE'] },
+} satisfies Prisma.ListingFileWhereInput;
+
 const cardFields = {
   id: true,
   title: true,
+  category: true,
+  materialType: true,
   priceMode: true,
   status: true,
   condition: true,
   universityId: true,
   createdAt: true,
+  publishedAt: true,
   course: { select: { name: true, department: { select: { name: true } } } },
   images: { where: approvedImageWhere, orderBy: { order: 'asc' }, take: 1, select: { id: true } },
+  files: {
+    where: liveFileWhere,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { fileKind: true },
+  },
   seller: {
     select: {
       profile: {
@@ -68,6 +86,11 @@ export function ownListingCardSelect(actor: Actor) {
       take: 1,
       select: { id: true },
     },
+    files: {
+      where: liveFileWhere,
+      orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
+      select: { fileKind: true },
+    },
     submissions: {
       where: {
         kind: 'EDIT' as const,
@@ -85,16 +108,26 @@ export function guestListingCardSelect() {
   return cardFields satisfies Prisma.ListingSelect;
 }
 
-/** Guest detail: no sellerId, no acceptedOfferId, no block relations, no moderation metadata. */
+/** Guest detail: no sellerId, no rightsConfirmedAt, no acceptedOfferId, no block relations, no moderation metadata. */
 export function guestListingDetailSelect() {
   return {
     ...cardFields,
-    category: true,
     courseId: true,
     description: true,
-    publishedAt: true,
     updatedAt: true,
     images: { where: approvedImageWhere, orderBy: { order: 'asc' }, select: { id: true, order: true } },
+    files: {
+      where: liveFileWhere,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        originalName: true,
+        mimeType: true,
+        sizeBytes: true,
+        fileKind: true,
+        createdAt: true,
+      },
+    },
   } satisfies Prisma.ListingSelect;
 }
 
@@ -107,11 +140,10 @@ export function listingDetailSelect(actor: Actor) {
     ...card,
     sellerId: true,
     acceptedOfferId: true,
-    category: true,
     courseId: true,
     description: true,
+    rightsConfirmedAt: true,
     moderationStatus: true,
-    publishedAt: true,
     submittedAt: true,
     rejectionReason: true,
     removalReason: true,
@@ -121,6 +153,20 @@ export function listingDetailSelect(actor: Actor) {
       where: staff ? undefined : { OR: [approvedImageWhere, { listing: { sellerId: actor.userId } }] },
       orderBy: { order: 'asc' },
       select: { id: true, order: true, moderationStatus: true, revisionState: true },
+    },
+    // Owner and campus staff see every file with its revision state; everybody else only live files.
+    files: {
+      where: staff ? undefined : { OR: [liveFileWhere, { listing: { sellerId: actor.userId } }] },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        originalName: true,
+        mimeType: true,
+        sizeBytes: true,
+        fileKind: true,
+        revisionState: true,
+        createdAt: true,
+      },
     },
     // Pending EDIT revision and most recent decided EDIT (for lastRejectedEditReason), owner and staff only.
     submissions: {
@@ -200,6 +246,31 @@ export function toListingImage(image: {
   };
 }
 
+export function toListingFile(
+  listingId: string,
+  file: {
+    id: string;
+    originalName: string;
+    mimeType: string;
+    sizeBytes: number;
+    fileKind: ListingFileKindValue;
+    createdAt: Date;
+    revisionState?: ListingImageRevisionStateValue;
+  },
+  includeRevisionState = false,
+): ListingFileDTO {
+  return {
+    id: file.id,
+    originalName: file.originalName,
+    mimeType: file.mimeType,
+    sizeBytes: file.sizeBytes,
+    fileKind: file.fileKind,
+    downloadUrl: `/api/listings/${listingId}/files/${file.id}`,
+    ...(includeRevisionState && file.revisionState ? { revisionState: file.revisionState } : {}),
+    createdAt: file.createdAt.toISOString(),
+  };
+}
+
 export function toListingCard(listing: ListingCardRow): ListingCardDTO {
   return { ...toGuestListingCard(listing), isFavorite: listing.favorites.length > 0 };
 }
@@ -229,16 +300,22 @@ export function toGuestListingCard(listing: GuestListingCardRow): ListingCardDTO
   const profile = listing.seller.profile;
   const seller = profile?.universityId === listing.universityId ? profile : undefined;
   const firstImage = listing.images[0];
+  const fileKinds =
+    listing.files.length > 0 ? [...new Set(listing.files.map((file) => file.fileKind))] : undefined;
   return {
     id: listing.id,
     title: listing.title,
+    category: listing.category,
+    materialType: listing.materialType,
     priceMode: listing.priceMode === 'SWAP' ? 'SWAP' : 'FREE',
     status: listing.status,
     condition: listing.condition,
     courseName: listing.course?.name,
     departmentName: listing.course?.department?.name ?? seller?.department?.name,
     imageUrl: firstImage ? `/api/images/${firstImage.id}` : null,
+    ...(fileKinds ? { fileKinds } : {}),
     sellerName: seller?.displayName,
+    publishedAt: listing.publishedAt?.toISOString() ?? null,
   };
 }
 
@@ -273,6 +350,12 @@ function buildPendingEdit(listing: ListingDetailRow): PendingListingEditDTO | nu
   const deletedImageIds =
     snapshot.deletedImageIds ??
     listing.images.filter((img) => img.revisionState === 'PROPOSED_DELETE').map((img) => img.id);
+  const proposedFiles = listing.files
+    .filter((file) => file.revisionState === 'PROPOSED')
+    .map((file) => toListingFile(listing.id, file, true));
+  const deletedFileIds =
+    snapshot.deletedFileIds ??
+    listing.files.filter((file) => file.revisionState === 'PROPOSED_DELETE').map((file) => file.id);
 
   return {
     submissionId: pending.id,
@@ -281,11 +364,14 @@ function buildPendingEdit(listing: ListingDetailRow): PendingListingEditDTO | nu
     title: snapshot.title,
     description: snapshot.description,
     category: snapshot.category,
+    materialType: snapshot.materialType,
     condition: snapshot.condition,
     priceMode: snapshot.priceMode === 'SWAP' ? 'SWAP' : 'FREE',
     courseId: snapshot.courseId,
     proposedImages,
     deletedImageIds,
+    proposedFiles,
+    deletedFileIds,
   };
 }
 
@@ -323,6 +409,7 @@ export function toListingDetail(listing: ListingDetailRow, actor: Actor): Listin
           submittedAt: listing.submittedAt?.toISOString() ?? null,
           rejectionReason: listing.rejectionReason,
           removalReason: listing.removalReason,
+          rightsConfirmedAt: listing.rightsConfirmedAt?.toISOString() ?? null,
           hasPendingEdit: Boolean(pendingEdit),
           pendingEdit,
           lastRejectedEditReason,
@@ -331,6 +418,7 @@ export function toListingDetail(listing: ListingDetailRow, actor: Actor): Listin
     description: listing.description,
     category: listing.category,
     courseId: listing.courseId,
+    sellerId: listing.sellerId,
     sellerAvatar: listing.seller.profile?.avatar,
     isOwner,
     myRequest: own ? { offerId: own.id, conversationId: own.conversationId, status: own.status } : null,
@@ -346,6 +434,7 @@ export function toListingDetail(listing: ListingDetailRow, actor: Actor): Listin
     images: listing.images.map((img) =>
       canSeeModeration ? toListingImage(img) : toListingImage({ id: img.id, order: img.order }),
     ),
+    files: listing.files.map((file) => toListingFile(listing.id, file, canSeeModeration)),
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),
   };
@@ -360,6 +449,7 @@ export function toGuestListingDetail(listing: GuestListingDetailRow): GuestListi
     sellerAvatar: listing.seller.profile?.avatar,
     publishedAt: listing.publishedAt?.toISOString() ?? null,
     images: listing.images.map(toListingImage),
+    files: listing.files.map((file) => toListingFile(listing.id, file, false)),
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),
   };

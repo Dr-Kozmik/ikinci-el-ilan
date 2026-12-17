@@ -48,6 +48,9 @@ export function NewTopicForm({ categories: initialCategories, initialCategoryId 
         </p>
       )}
       <p className="forum-note">Konun yönetici onayından sonra yayınlanacak.</p>
+      <p className="forum-note">
+        İlan paylaşmak için İlan paylaş’ı kullan; forumda satış/takas yasaktır. E-posta veya telefon gibi kişisel bilgiler paylaşma.
+      </p>
       <div className="campus-field">
         <label htmlFor="topic-category" className="campus-field__label">
           Kategori
@@ -129,7 +132,7 @@ export function NewTopicForm({ categories: initialCategories, initialCategoryId 
       </div>
       {privacy && (
         <p role="status" className="forum-note">
-          E-posta veya telefon gibi kişisel bilgiler paylaşmak istediğinden emin ol. Satış ve fiyat paylaşımı için İlanlar bölümünü kullan.
+          E-posta veya telefon gibi kişisel bilgiler paylaşmak istediğinden emin ol. Materyal paylaşmak için İlan paylaş bölümünü kullan.
         </p>
       )}
       <div className="forum-form__actions">

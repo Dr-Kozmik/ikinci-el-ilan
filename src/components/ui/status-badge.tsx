@@ -3,8 +3,8 @@ export type StatusTone = "neutral" | "positive" | "attention" | "negative";
 const statuses: Record<string, { label: string; tone: StatusTone }> = {
   DRAFT: { label: "Taslak", tone: "neutral" },
   ACTIVE: { label: "Yayında", tone: "positive" },
-  RESERVED: { label: "Ayrıldı", tone: "attention" },
-  SOLD: { label: "Teslim edildi", tone: "neutral" },
+  RESERVED: { label: "Teslim sürecinde", tone: "attention" },
+  SOLD: { label: "Tamamlandı", tone: "neutral" },
   ARCHIVED: { label: "Arşivlendi", tone: "neutral" },
   HIDDEN: { label: "Gizlendi", tone: "negative" },
   LIKE_NEW: { label: "Yeni gibi", tone: "positive" },

@@ -1,5 +1,7 @@
 # ADR register
 
+- [ADR-018 academic sharing redesign](018-academic-sharing-redesign.md): academic navy/orange/turquoise design system (logo files unchanged), free-only sharing with legacy swap preservation, academic categories and private digital resource files, optional profile fields, Taleplerim, password change, draft legal/info pages, and open pilot decisions.
+
 - [ADR-016 passwords and profile photos](016-password-and-profile-photos.md): one-time verification, password login/recovery, optional moderated private profile photos.
 
 - [ADR-015 production SMTP](015-production-smtp.md): dedicated Kampüs360 sender and required Coolify runtime SMTP configuration.

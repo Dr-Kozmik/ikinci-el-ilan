@@ -4,6 +4,8 @@ import {
   listingCategorySchema,
   listingConditionSchema,
   listingDeliverySchema,
+  listingFileKindSchema,
+  listingMaterialTypeSchema,
   listingStateSchema,
   listingStatusSchema,
   marketplaceIdSchema,
@@ -11,6 +13,7 @@ import {
   paginationSchema,
   priceKurusSchema,
   priceModeSchema,
+  submitListingSchema,
   updateListingSchema,
 } from '@/features/listings/contracts';
 
@@ -24,9 +27,21 @@ describe('marketplaceIdSchema & enum schemas', () => {
     expect(marketplaceIdSchema.safeParse('../etc').success).toBe(false);
   });
 
-  it('validates allowed categories, conditions, statuses, and price modes', () => {
-    expect(listingCategorySchema.parse('BOOK')).toBe('BOOK');
+  it('validates allowed categories, material types, file kinds, conditions, statuses, and price modes', () => {
+    for (const category of ['BOOK', 'NOTES', 'EQUIPMENT', 'DIGITAL', 'OTHER']) {
+      expect(listingCategorySchema.parse(category)).toBe(category);
+    }
     expect(listingCategorySchema.safeParse('ELECTRONICS').success).toBe(false);
+
+    for (const materialType of ['PHYSICAL', 'DIGITAL']) {
+      expect(listingMaterialTypeSchema.parse(materialType)).toBe(materialType);
+    }
+    expect(listingMaterialTypeSchema.safeParse('HYBRID').success).toBe(false);
+
+    for (const fileKind of ['PDF', 'DOCX', 'PPTX', 'XLSX', 'TXT', 'IMAGE']) {
+      expect(listingFileKindSchema.parse(fileKind)).toBe(fileKind);
+    }
+    expect(listingFileKindSchema.safeParse('ZIP').success).toBe(false);
 
     expect(listingConditionSchema.parse('LIKE_NEW')).toBe('LIKE_NEW');
     expect(listingConditionSchema.parse('GOOD')).toBe('GOOD');
@@ -62,35 +77,74 @@ describe('priceKurusSchema', () => {
 });
 
 describe('createListingSchema & updateListingSchema', () => {
-  it('trims text fields and accepts valid optional/nullable properties', () => {
+  it('trims text fields and accepts valid optional/nullable properties including digital fields and ignored legacy price fields', () => {
     expect(
       createListingSchema.parse({
         title: '  Termodinamik II — Çengel  ',
         description: '  Temiz kullanılmış, az notlu.  ',
         category: 'BOOK',
+        materialType: 'PHYSICAL',
         condition: 'GOOD',
         priceMode: 'SWAP',
+        priceKurus: 45_000,
         courseId: 'course_mak204',
       }),
     ).toEqual({
       title: 'Termodinamik II — Çengel',
       description: 'Temiz kullanılmış, az notlu.',
       category: 'BOOK',
+      materialType: 'PHYSICAL',
       condition: 'GOOD',
       priceMode: 'SWAP',
+      priceKurus: 45_000,
       courseId: 'course_mak204',
     });
-    expect(createListingSchema.safeParse({ priceKurus: 45_000 }).success).toBe(false);
 
-    expect(updateListingSchema.parse({ courseId: null })).toEqual({ courseId: null });
+    expect(
+      updateListingSchema.parse({
+        category: 'DIGITAL',
+        materialType: 'DIGITAL',
+        condition: null,
+        rightsConfirmed: true,
+        courseId: null,
+      }),
+    ).toEqual({
+      category: 'DIGITAL',
+      materialType: 'DIGITAL',
+      condition: null,
+      rightsConfirmed: true,
+      courseId: null,
+    });
+
     expect(createListingSchema.parse({})).toEqual({});
   });
 
-  it('rejects unknown fields and overlong title/description', () => {
+  it('strictly rejects privileged fields, unknown fields, and overlong title/description', () => {
     expect(updateListingSchema.safeParse({ sellerId: 'hacker' }).success).toBe(false);
     expect(updateListingSchema.safeParse({ status: 'ACTIVE' }).success).toBe(false);
+    expect(updateListingSchema.safeParse({ moderationStatus: 'APPROVED' }).success).toBe(false);
+    expect(updateListingSchema.safeParse({ publishedAt: '2026-12-17T00:00:00Z' }).success).toBe(false);
+    expect(updateListingSchema.safeParse({ rightsConfirmedAt: '2026-12-17T00:00:00Z' }).success).toBe(false);
+    expect(createListingSchema.safeParse({ moderationStatus: 'APPROVED' }).success).toBe(false);
+    expect(createListingSchema.safeParse({ status: 'ACTIVE' }).success).toBe(false);
+    expect(createListingSchema.safeParse({ publishedAt: '2026-12-17T00:00:00Z' }).success).toBe(false);
+    expect(createListingSchema.safeParse({ rightsConfirmedAt: '2026-12-17T00:00:00Z' }).success).toBe(false);
+    expect(createListingSchema.safeParse({ sellerId: 'hacker' }).success).toBe(false);
     expect(updateListingSchema.safeParse({ title: 'a'.repeat(121) }).success).toBe(false);
     expect(updateListingSchema.safeParse({ description: 'a'.repeat(3001) }).success).toBe(false);
+  });
+});
+
+describe('submitListingSchema', () => {
+  it('accepts undefined, empty object, and rightsConfirmed boolean while rejecting unknown fields', () => {
+    expect(submitListingSchema.parse(undefined)).toBeUndefined();
+    expect(submitListingSchema.parse({})).toEqual({});
+    expect(submitListingSchema.parse({ rightsConfirmed: true })).toEqual({ rightsConfirmed: true });
+    expect(submitListingSchema.parse({ rightsConfirmed: false })).toEqual({ rightsConfirmed: false });
+
+    expect(submitListingSchema.safeParse({ rightsConfirmed: 'yes' }).success).toBe(false);
+    expect(submitListingSchema.safeParse({ rightsConfirmed: true, extra: 1 }).success).toBe(false);
+    expect(submitListingSchema.safeParse({ moderationStatus: 'APPROVED' }).success).toBe(false);
   });
 });
 

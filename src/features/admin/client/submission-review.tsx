@@ -159,7 +159,7 @@ export function SubmissionReview({
           <p>{completed.text}</p>
         </div>
         <div className="adm-actions__row">
-          <Link href={queueHref} className="campus-button campus-button--forest campus-button--md">
+          <Link href={queueHref} className="campus-button campus-button--navy campus-button--md">
             {queueLabel}
           </Link>
         </div>
@@ -231,7 +231,7 @@ export function SubmissionReview({
           <div>
             <button
               type="button"
-              className="campus-button campus-button--forest campus-button--sm"
+              className="campus-button campus-button--navy campus-button--sm"
               onClick={() => window.location.reload()}
             >
               Sayfayı yenile
@@ -257,7 +257,7 @@ export function SubmissionReview({
             <button
               type="button"
               disabled={busyAction !== null}
-              className="campus-button campus-button--forest campus-button--md"
+              className="campus-button campus-button--navy campus-button--md"
               onClick={() => void handleApprove()}
             >
               {busyAction === 'approve' ? 'Onaylanıyor…' : 'Onayla'}
