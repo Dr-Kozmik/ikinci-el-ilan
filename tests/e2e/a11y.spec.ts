@@ -7,7 +7,7 @@ test.describe('Accessibility basics (roles and labels, no extra dependency)', ()
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('main')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ana içeriğe geç' })).toHaveCount(1);
-    expect(await page.getByRole('heading', { level: 1 }).count()).toBe(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
   });
 

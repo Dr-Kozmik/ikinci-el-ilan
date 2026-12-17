@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { loginWithOtp, makeSyntheticEmail } from './helpers/auth';
 import { E2E_BASE_URL } from './helpers/env';
 import { createSyntheticBookPng, isMinioAvailable } from './helpers/fixtures';
+import { approveSubmissionViaUi, signInStaff } from './helpers/moderation';
 
 const ORIGIN = E2E_BASE_URL;
 
@@ -33,11 +34,14 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
     const contextA = await browser.newContext(contextOptions);
     const contextB = await browser.newContext(contextOptions);
     const contextC = await browser.newContext(contextOptions);
+    const contextAdmin = await browser.newContext(contextOptions);
 
     try {
       const pageA = await contextA.newPage();
       const pageB = await contextB.newPage();
       const pageC = await contextC.newPage();
+      const pageAdmin = await contextAdmin.newPage();
+      await signInStaff(contextAdmin, { displayName: `Demo Yönetici ${testInfo.project.name}` });
 
       const suffix = testInfo.project.name;
       const emailA = makeSyntheticEmail(`demo-a-${suffix}`);
@@ -77,7 +81,7 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
           mimeType: 'image/png',
           buffer: pngBuffer,
         });
-        await expect(pageA.getByText('Fotoğraflar taslağa kaydedildi.')).toBeVisible();
+        await expect(pageA.getByText('1 fotoğraf kaydedildi.', { exact: false })).toBeVisible();
         const uploadedImg = pageA.locator('img[alt="Kitap fotoğrafı"]').first();
         await expect(uploadedImg).toBeVisible();
         uploadedImageUrl = await uploadedImg.getAttribute('src');
@@ -99,12 +103,29 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
           `Termodinamik II ders kitabı, temiz ve notsuz. E2E test senaryosu (${suffix}).`,
         );
 
-      await pageA.getByRole('button', { name: 'Önizle ve yayınla' }).click();
+      await pageA.getByRole('button', { name: 'Onaya gönder' }).click();
+      await expect(
+        pageA.getByText('İlanın incelemeye alındı. Yönetici onayından sonra yayınlanacak.'),
+      ).toBeVisible({ timeout: 15_000 });
+      await pageA.getByRole('link', { name: 'İlanı görüntüle' }).first().click();
       await pageA.waitForURL(/\/ilan\/[^/]+$/, { timeout: 15_000 });
       const listingId = new URL(pageA.url()).pathname.split('/').pop()!;
       expect(listingId).toBeTruthy();
 
       await expect(pageA.getByRole('heading', { name: 'Termodinamik II' })).toBeVisible();
+      await expect(pageA.getByText('İnceleniyor').first()).toBeVisible();
+
+      // Before approval, only owner and staff can access the pending listing photo.
+      if (uploadedImageUrl) {
+        expect((await pageA.request.get(uploadedImageUrl)).status()).toBe(200);
+        expect((await pageB.request.get(uploadedImageUrl)).status()).toBe(404);
+        expect((await pageC.request.get(uploadedImageUrl)).status()).toBe(404);
+      }
+
+      // Admin approves the listing via the real moderation UI before it becomes public.
+      await approveSubmissionViaUi(pageAdmin, { target: 'LISTING', title: 'Termodinamik II' });
+
+      await pageA.reload();
       await expect(pageA.getByText('Yayında')).toBeVisible();
 
       // 3. B searches "termo 2" on /kesfet, finds it, opens it, starts conversation
@@ -200,13 +221,10 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       await pageB.getByRole('button', { name: 'Teslim aldım' }).click();
       await expect(pageB.getByText('Teslim tamamlandı.')).toBeVisible();
 
-      // The owner reads the pending photo; B does not see it before moderation (if MinIO is available)
+      // After listing approval, both owner and buyer can read the approved listing photo.
       if (uploadedImageUrl) {
-        const imgResA = await pageA.request.get(uploadedImageUrl);
-        expect(imgResA.status()).toBe(200);
-        // Not approved by a moderator yet: hidden from everyone but the owner (ADR-013)
-        const imgResB = await pageB.request.get(uploadedImageUrl);
-        expect(imgResB.status()).toBe(404);
+        expect((await pageA.request.get(uploadedImageUrl)).status()).toBe(200);
+        expect((await pageB.request.get(uploadedImageUrl)).status()).toBe(200);
       }
 
       // 9. C (third account) gets 404 / unauthorized across all private resources
@@ -232,7 +250,7 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       // 9c. Offers API
       const cOfferCreate = await pageC.request.post(`/api/conversations/${conversationId}/offers`, {
         headers: { Origin: ORIGIN },
-        data: { amountKurus: 30000, clientOfferId: crypto.randomUUID() },
+        data: { clientOfferId: crypto.randomUUID() },
       });
       expect([403, 404]).toContain(cOfferCreate.status());
 
@@ -263,15 +281,11 @@ test.describe('Definition of Done end-to-end marketplace flow', () => {
       });
       expect([403, 404]).toContain(cListingPatch.status());
 
-      // 9f. Private images of the sold listing
-      if (uploadedImageUrl) {
-        const cImageGet = await pageC.request.get(uploadedImageUrl);
-        expect([403, 404]).toContain(cImageGet.status());
-      }
     } finally {
       await contextA.close();
       await contextB.close();
       await contextC.close();
+      await contextAdmin.close();
     }
   });
 });

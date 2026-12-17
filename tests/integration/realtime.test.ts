@@ -91,6 +91,8 @@ function createActiveListing(sellerId: string, title = 'Termodinamik II Ders Kit
       priceMode: 'FREE',
       priceKurus: 0,
       status: 'ACTIVE',
+      moderationStatus: 'APPROVED',
+      publishedAt: new Date(),
     },
   });
 }
@@ -126,6 +128,9 @@ afterAll(async () => {
         }),
         db.conversation.deleteMany({
           where: { listing: { universityId: { in: campusIds } } },
+        }),
+        db.moderationSubmission.deleteMany({
+          where: { universityId: { in: campusIds } },
         }),
         db.listing.deleteMany({
           where: { universityId: { in: campusIds } },

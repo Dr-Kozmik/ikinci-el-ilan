@@ -10,7 +10,7 @@ import { getE2eDatabaseUrl } from './helpers/env';
  * Guest browsing (ADR-012): signed-out visitors browse /kesfet and /ilan/[id]; every write control is replaced by
  * a login CTA and the API keeps answering 401 for writes. Synthetic data only.
  */
-const EVIDENCE = path.resolve(process.cwd(), 'docs/evidence');
+const EVIDENCE = path.resolve(process.cwd(), 'artifacts/e2e-evidence');
 const run = randomUUID().slice(0, 8);
 const activeTitle = `Gezgin Kitap ${run}`;
 const draftTitle = `Taslak Kitap ${run}`;
@@ -36,7 +36,10 @@ test.beforeAll(async () => {
       universityId: campus.id, sellerId, description: 'Temiz, not alınmamış nüsha.', condition: 'GOOD' as const,
       priceMode: 'SWAP' as const, priceKurus: 0,
     };
-    activeId = (await db.listing.create({ data: { ...base, title: activeTitle, status: 'ACTIVE' }, select: { id: true } })).id;
+    activeId = (await db.listing.create({
+      data: { ...base, title: activeTitle, status: 'ACTIVE', moderationStatus: 'APPROVED', publishedAt: new Date(), submittedAt: new Date() },
+      select: { id: true },
+    })).id;
     draftId = (await db.listing.create({ data: { ...base, title: draftTitle, status: 'DRAFT' }, select: { id: true } })).id;
   } finally {
     await db.$disconnect();
@@ -85,7 +88,7 @@ test.describe('Guest browsing', () => {
     for (const label of [/Mesaj gönder/, /Talip ol(?!mak)/, /^Kaydet/, /İlanı bildir/, /İlanı düzenle/]) {
       await expect(page.getByRole('button', { name: label })).toHaveCount(0);
     }
-    await expect(page.locator('a[href^="/profil"]')).toHaveCount(0);
+    await expect(page.getByRole('main').locator('a[href^="/profil"]')).toHaveCount(0);
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: path.join(EVIDENCE, 'guest-ilan-1440.png'), fullPage: true });
     await page.setViewportSize({ width: 360, height: 780 });

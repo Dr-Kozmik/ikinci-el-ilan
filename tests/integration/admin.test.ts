@@ -89,7 +89,7 @@ const rejects = (promise: Promise<unknown>, status: number, code?: string) =>
   expect(promise).rejects.toMatchObject({ status, ...(code ? { code } : {}) });
 
 describe('authorization matrix on /api/admin/**', () => {
-  const moderatorGets = ['admin/stats', 'admin/reports', 'admin/users', 'admin/listings', 'admin/audit', 'admin/forum/topics', 'admin/forum/categories', 'moderation/reports'];
+  const moderatorGets = ['admin/stats', 'admin/reports', 'admin/users', 'admin/listings', 'admin/audit', 'admin/forum/topics', 'admin/forum/categories', 'admin/moderation/queue', 'moderation/reports'];
   const adminGets = ['admin/deletion-requests'];
 
   it.each(moderatorGets)('GET %s: anonymous 401, member 403, moderator 200, admin 200', async (route) => {
@@ -127,6 +127,9 @@ describe('authorization matrix on /api/admin/**', () => {
     ['admin/forum/topics/[id]', 'MODERATOR', { id: 'x' }, { action: 'hide', reason: 'yeterince uzun gerekçe' }],
     ['admin/forum/posts/[id]', 'MODERATOR', { id: 'x' }, { action: 'hide', reason: 'yeterince uzun gerekçe' }],
     ['admin/forum/categories', 'MODERATOR', {}, { action: 'archive', id: 'x', reason: 'yeterince uzun gerekçe' }],
+    ['admin/moderation/submissions/[id]/approve', 'MODERATOR', { id: 'x' }, { expectedRevision: 1 }],
+    ['admin/moderation/submissions/[id]/reject', 'MODERATOR', { id: 'x' }, { expectedRevision: 1, reason: 'yeterince uzun gerekçe' }],
+    ['admin/moderation/remove', 'MODERATOR', {}, { target: 'LISTING', id: 'x', reason: 'yeterince uzun gerekçe' }],
     ['admin/deletion-requests/[id]', 'ADMIN', { id: 'x' }, { decision: 'DONE', note: 'yeterince uzun not' }],
   ] as const)('POST %s enforces %s before touching data', async (route, min, params, body) => {
     const opts = { params: params as Record<string, string>, body };
@@ -194,20 +197,32 @@ describe('reports: creation, dedupe and workflow', () => {
     expect(audit.map((a) => a.action)).toEqual(['START_REVIEW', 'RESOLVE_REPORT']);
   });
 
-  it('hides the reported listing, notifies the seller and can restore it to its previous status', async () => {
+  it('hides the reported listing, notifies the seller and can restore it to its previous status (ADMIN-only, returns to PENDING)', async () => {
     const listing = await db.listing.create({
-      data: { universityId, sellerId: people.seller.id, title: 'Rezerve kitap', description: 'x', condition: 'GOOD', priceMode: 'FREE', priceKurus: 0, status: 'RESERVED' },
+      data: {
+        universityId,
+        sellerId: people.seller.id,
+        title: 'Rezerve kitap',
+        description: 'x',
+        condition: 'GOOD',
+        priceMode: 'FREE',
+        priceKurus: 0,
+        status: 'RESERVED',
+        moderationStatus: 'APPROVED',
+        publishedAt: new Date(),
+      },
     });
     const report = await f.report({ universityId, reporterId: people.member.id, listingId: listing.id });
     const result = await svc.mod.reviewReport(people.moderator.actor, report.id, { action: 'HIDE_LISTING', reason: 'Kurallara aykırı ilan, gizleniyor.' });
     expect(result.status).toBe('RESOLVED');
-    expect((await db.listing.findUniqueOrThrow({ where: { id: listing.id } })).status).toBe('HIDDEN');
+    expect(await db.listing.findUniqueOrThrow({ where: { id: listing.id } })).toMatchObject({ status: 'HIDDEN', moderationStatus: 'REMOVED' });
     expect(await db.notification.count({ where: { userId: people.seller.id, type: 'SYSTEM', title: 'İlanın yayından kaldırıldı' } })).toBeGreaterThan(0);
     expect(await db.auditLog.count({ where: { targetType: 'LISTING', targetId: listing.id, action: 'HIDE_LISTING' } })).toBe(1);
 
     await rejects(svc.listings.moderateAdminListing(people.moderator.actor, listing.id, { action: 'HIDE', reason: 'Zaten gizli olan ilan.' }), 409, 'ALREADY_HIDDEN');
-    await svc.listings.moderateAdminListing(people.moderator.actor, listing.id, { action: 'RESTORE', reason: 'İnceleme tamamlandı, geri açıyorum.' });
-    expect((await db.listing.findUniqueOrThrow({ where: { id: listing.id } })).status).toBe('RESERVED');
+    await rejects(svc.listings.moderateAdminListing(people.moderator.actor, listing.id, { action: 'RESTORE', reason: 'Moderatör geri açamaz bu ilanı.' }), 403);
+    await svc.listings.moderateAdminListing(people.admin.actor, listing.id, { action: 'RESTORE', reason: 'İnceleme tamamlandı, geri açıyorum.' });
+    expect(await db.listing.findUniqueOrThrow({ where: { id: listing.id } })).toMatchObject({ status: 'RESERVED', moderationStatus: 'PENDING' });
     expect(await db.auditLog.count({ where: { targetType: 'LISTING', targetId: listing.id, action: 'RESTORE_LISTING' } })).toBe(1);
     await rejects(svc.listings.moderateAdminListing(people.member.actor, listing.id, { action: 'HIDE', reason: 'Üye gizleyemez bu ilanı.' }), 403);
   });
@@ -262,11 +277,13 @@ describe('reports: creation, dedupe and workflow', () => {
     const topic = await f.topic({ universityId, categoryId: category.id, authorId: people.seller.id });
     const report = await f.report({ universityId, reporterId: people.member.id, topicId: topic.id });
     await svc.mod.reviewReport(people.moderator.actor, report.id, { action: 'HIDE_TOPIC', reason: 'Konu kurallara aykırı, gizleniyor.' });
-    expect((await db.forumTopic.findUniqueOrThrow({ where: { id: topic.id } })).status).toBe('HIDDEN');
+    expect(await db.forumTopic.findUniqueOrThrow({ where: { id: topic.id } })).toMatchObject({ status: 'HIDDEN', moderationStatus: 'REMOVED' });
     expect((await db.report.findUniqueOrThrow({ where: { id: report.id } })).status).toBe('RESOLVED');
     expect(await db.moderationAction.count({ where: { reportId: report.id, action: 'HIDE_TOPIC' } })).toBe(1);
 
-    await svc.forum.moderateForumTopic(people.moderator.actor, topic.id, { action: 'restore', reason: 'Yeniden değerlendirildi, açıldı.' });
+    await rejects(svc.forum.moderateForumTopic(people.moderator.actor, topic.id, { action: 'restore', reason: 'Moderatör konuyu geri açamaz.' }), 403);
+    await svc.forum.moderateForumTopic(people.admin.actor, topic.id, { action: 'restore', reason: 'Yeniden değerlendirildi, açıldı.' });
+    expect(await db.forumTopic.findUniqueOrThrow({ where: { id: topic.id } })).toMatchObject({ status: 'OPEN', moderationStatus: 'PENDING' });
     await svc.forum.moderateForumTopic(people.moderator.actor, topic.id, { action: 'lock', reason: 'Tartışma uzadı, kilitleniyor.' });
     expect((await db.forumTopic.findUniqueOrThrow({ where: { id: topic.id } })).status).toBe('LOCKED');
     await rejects(svc.forum.moderateForumTopic(people.member.actor, topic.id, { action: 'unlock', reason: 'Üye kilit açamaz bu konuda.' }), 403);

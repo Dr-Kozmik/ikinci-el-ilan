@@ -21,7 +21,7 @@ export async function createTopicViaUi(page: Page, input: { title: string; body:
   await expect(page.getByRole('heading', { name: 'Yeni konu aç' })).toBeVisible();
   await page.getByLabel('Başlık').fill(input.title);
   await page.getByLabel('Konu metni').fill(input.body);
-  await page.getByRole('button', { name: 'Konuyu yayınla' }).click();
+  await page.getByRole('button', { name: 'Onaya gönder' }).click();
   await page.waitForURL(/\/forum\/konu\/[^/]+$/, { timeout: 15_000 });
   return new URL(page.url()).pathname.split('/').pop()!;
 }

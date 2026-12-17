@@ -50,11 +50,22 @@ async function makeUser(campusId: string, name: string): Promise<Actor> {
   return { id: user.id, userId: user.id, universityId: campusId, role: user.role, displayName: name } as Actor;
 }
 
-function listing(universityId: string, sellerId: string, title: string, status: 'DRAFT' | 'ACTIVE' | 'RESERVED' | 'SOLD' | 'ARCHIVED' | 'HIDDEN') {
+function listing(
+  universityId: string,
+  sellerId: string,
+  title: string,
+  status: 'DRAFT' | 'ACTIVE' | 'RESERVED' | 'SOLD' | 'ARCHIVED' | 'HIDDEN',
+  moderationStatus: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED' =
+    status === 'DRAFT' ? 'DRAFT' : status === 'HIDDEN' ? 'REMOVED' : 'APPROVED',
+) {
+  const now = new Date();
   return db.listing.create({
     data: {
       universityId, sellerId, title, description: `${title} açıklaması`, condition: 'GOOD',
       priceMode: 'SWAP', priceKurus: 0, status,
+      moderationStatus,
+      publishedAt: moderationStatus === 'APPROVED' ? now : null,
+      submittedAt: moderationStatus === 'DRAFT' ? null : now,
       images: { create: { storageKey: `listings/${run}-${title}.webp`, order: 0, mimeType: 'image/webp', sizeBytes: 10, moderationStatus: 'APPROVED' } },
     },
     select: { id: true, images: { select: { id: true } } },
@@ -75,6 +86,11 @@ beforeAll(async () => {
     ids[status] = row.id;
     ids[`img-${status}`] = row.images[0].id;
   }
+  for (const moderationStatus of ['PENDING', 'REJECTED'] as const) {
+    const row = await listing(campusA, owner.userId, `a-${moderationStatus}`, 'ACTIVE', moderationStatus);
+    ids[moderationStatus] = row.id;
+    ids[`img-${moderationStatus}`] = row.images[0].id;
+  }
   const other = await listing(campusB, foreign.userId, 'b-ACTIVE', 'ACTIVE');
   ids.OTHER = other.id;
   ids['img-OTHER'] = other.images[0].id;
@@ -85,6 +101,7 @@ afterAll(async () => {
   try {
     for (const universityId of [campusA, campusB]) {
       if (!universityId) continue;
+      await db.moderationSubmission.deleteMany({ where: { universityId } });
       await db.listing.deleteMany({ where: { universityId } });
       await db.department.deleteMany({ where: { universityId } });
     }
@@ -103,12 +120,12 @@ describe('guest viewer resolution', () => {
 });
 
 describe('searchListings as a guest', () => {
-  it('returns only ACTIVE listings of the default campus', async () => {
+  it('returns only APPROVED ACTIVE and RESERVED listings of the default campus', async () => {
     const page = await searchListings(guest, { limit: 50 });
-    expect(page.items.map((item) => item.id)).toEqual([ids.ACTIVE]);
+    expect(page.items.map((item) => item.id).sort()).toEqual([ids.ACTIVE, ids.RESERVED].sort());
   });
 
-  it('never carries viewer state or seller identifiers', async () => {
+  it('never carries viewer state, seller identifiers, or private moderation fields', async () => {
     const page = await searchListings(guest, { limit: 50 });
     const [card] = page.items;
     expect(Object.keys(JSON.parse(JSON.stringify(card))).sort()).toEqual(
@@ -116,7 +133,17 @@ describe('searchListings as a guest', () => {
     );
     expect(card.sellerName).toBe('Satıcı');
     const json = JSON.stringify(page);
-    for (const secret of [owner.userId, 'example.invalid', 'isFavorite', 'sellerId', 'profileId']) {
+    for (const secret of [
+      owner.userId,
+      'example.invalid',
+      'isFavorite',
+      'sellerId',
+      'profileId',
+      'moderationStatus',
+      'rejectionReason',
+      'removalReason',
+      'pendingEdit',
+    ]) {
       expect(json).not.toContain(secret);
     }
   });
@@ -136,19 +163,37 @@ describe('searchListings as a guest', () => {
 });
 
 describe('getListing as a guest', () => {
-  it('reads an ACTIVE listing with a minimal DTO', async () => {
+  it('reads APPROVED ACTIVE, RESERVED, and SOLD listings with a minimal DTO', async () => {
     const dto = await getListing(guest, ids.ACTIVE);
     expect(dto).toMatchObject({ id: ids.ACTIVE, title: 'a-ACTIVE', status: 'ACTIVE', sellerName: 'Satıcı' });
-    for (const key of ['isOwner', 'isFavorite', 'canMessage', 'hasAcceptedOffer', 'sellerId', 'acceptedOfferId']) {
+    for (const key of [
+      'isOwner',
+      'isFavorite',
+      'canMessage',
+      'hasAcceptedOffer',
+      'sellerId',
+      'acceptedOfferId',
+      'moderationStatus',
+      'rejectionReason',
+      'removalReason',
+      'submittedAt',
+      'pendingEdit',
+      'hasPendingEdit',
+    ]) {
       expect(dto).not.toHaveProperty(key);
     }
     const json = JSON.stringify(dto);
     expect(json).not.toContain(owner.userId);
     expect(json).not.toContain('example.invalid');
     expect(dto.images).toHaveLength(1);
+
+    const reserved = await getListing(guest, ids.RESERVED);
+    expect(reserved).toMatchObject({ id: ids.RESERVED, title: 'a-RESERVED', status: 'RESERVED' });
+    const sold = await getListing(guest, ids.SOLD);
+    expect(sold).toMatchObject({ id: ids.SOLD, title: 'a-SOLD', status: 'SOLD' });
   });
 
-  it.each(['DRAFT', 'RESERVED', 'SOLD', 'ARCHIVED', 'HIDDEN', 'OTHER'])('answers 404 for %s', async (key) => {
+  it.each(['DRAFT', 'ARCHIVED', 'HIDDEN', 'PENDING', 'REJECTED', 'OTHER'])('answers 404 for %s', async (key) => {
     await expect(getListing(guest, ids[key])).rejects.toMatchObject({ code: 'LISTING_NOT_FOUND', status: 404 });
   });
 
@@ -162,15 +207,17 @@ describe('getListing as a guest', () => {
 });
 
 describe('images and metadata as a guest', () => {
-  it('only images of ACTIVE listings of the default campus are visible', async () => {
+  it('only images of APPROVED ACTIVE, RESERVED, or SOLD listings of the default campus are visible', async () => {
     const visible = await db.listingImage.findMany({
       where: { listing: listingVisibleTo(guest), id: { in: Object.keys(ids).filter((k) => k.startsWith('img-')).map((k) => ids[k]) } },
       select: { id: true },
     });
-    expect(visible.map((image) => image.id)).toEqual([ids['img-ACTIVE']]);
+    expect(visible.map((image) => image.id).sort()).toEqual(
+      [ids['img-ACTIVE'], ids['img-RESERVED'], ids['img-SOLD']].sort(),
+    );
   });
 
-  it.each(['DRAFT', 'HIDDEN', 'ARCHIVED', 'OTHER'])('getListingImage answers 404 for the %s listing image', async (key) => {
+  it.each(['DRAFT', 'HIDDEN', 'ARCHIVED', 'PENDING', 'REJECTED', 'OTHER'])('getListingImage answers 404 for the %s listing image', async (key) => {
     await expect(getListingImage(guest, ids[`img-${key}`])).rejects.toMatchObject({ code: 'IMAGE_NOT_FOUND', status: 404 });
   });
 
@@ -233,7 +280,9 @@ describe('guest read routes', () => {
   it('serves the list, detail and metadata without a session', async () => {
     const list = await get('listings', { 'x-test-client-ip': '203.0.113.1' });
     expect(list.status).toBe(200);
-    expect(((await list.json()) as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([ids.ACTIVE]);
+    expect(((await list.json()) as { items: { id: string }[] }).items.map((i) => i.id).sort()).toEqual(
+      [ids.ACTIVE, ids.RESERVED].sort(),
+    );
     expect((await get('listings/[id]', { 'x-test-client-ip': '203.0.113.1' })).status).toBe(200);
     expect((await get('metadata', { 'x-test-client-ip': '203.0.113.1' })).status).toBe(200);
   });

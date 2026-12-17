@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * Signed-out visitors see the SAME navigation as members; member-only pages show an in-page login card
  * (ADR-012). No redirect, no 401 console errors, no horizontal overflow, noindex.
  */
-const EVIDENCE = path.resolve(process.cwd(), 'docs/evidence');
+const EVIDENCE = path.resolve(process.cwd(), 'artifacts/e2e-evidence');
 const GATED = ['/mesajlar', '/bildirimler', '/ilan/yeni', '/profil', '/kaydedilenler', '/ayarlar', '/profil/ilanlarim', '/forum/yeni'];
 const VIEWPORTS = [{ width: 360, height: 780 }, { width: 1440, height: 900 }];
 const MOBILE_LABELS = ['Keşfet', 'Forum', 'İlan ver', 'Mesajlar', 'Profil'];
