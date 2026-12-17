@@ -1,6 +1,7 @@
 import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
-import type { Actor } from '@/lib/permissions';
+import { parseListingSnapshot } from '@/features/moderation/snapshots';
+import { isModerator, type Actor } from '@/lib/permissions';
 import type {
   GuestListingDetailDTO,
   ImageModerationStatus,
@@ -8,30 +9,42 @@ import type {
   ListingDeliveryDTO,
   ListingDetailDTO,
   ListingImageDTO,
+  ListingImageRevisionStateValue,
   ListingRequestDTO,
+  PendingListingEditDTO,
 } from './contracts';
 
-/** Photos anybody may see: approved by a moderator (ADR-013). */
-export const approvedImageWhere = { moderationStatus: 'APPROVED' } satisfies Prisma.ListingImageWhereInput;
+/**
+ * Photos anybody may see: approved by a moderator and currently live on the published listing.
+ * PROPOSED photos are never exposed to the public; PROPOSED_DELETE photos stay live until EDIT approval.
+ */
+export const approvedImageWhere = {
+  moderationStatus: 'APPROVED',
+  revisionState: { in: ['LIVE', 'PROPOSED_DELETE'] },
+} satisfies Prisma.ListingImageWhereInput;
 
 const cardFields = {
-    id: true,
-    title: true,
-    priceMode: true,
-    status: true,
-    condition: true,
-    universityId: true,
-    createdAt: true,
-    course: { select: { name: true, department: { select: { name: true } } } },
-    images: { where: approvedImageWhere, orderBy: { order: 'asc' }, take: 1, select: { id: true } },
-    seller: {
-      select: { profile: { select: {
-        universityId: true,
-        displayName: true,
-        avatar: true,
-        department: { select: { name: true } },
-      } } },
+  id: true,
+  title: true,
+  priceMode: true,
+  status: true,
+  condition: true,
+  universityId: true,
+  createdAt: true,
+  course: { select: { name: true, department: { select: { name: true } } } },
+  images: { where: approvedImageWhere, orderBy: { order: 'asc' }, take: 1, select: { id: true } },
+  seller: {
+    select: {
+      profile: {
+        select: {
+          universityId: true,
+          displayName: true,
+          avatar: true,
+          department: { select: { name: true } },
+        },
+      },
     },
+  },
 } satisfies Prisma.ListingSelect;
 
 export function listingCardSelect(actor: Actor) {
@@ -41,18 +54,45 @@ export function listingCardSelect(actor: Actor) {
   } satisfies Prisma.ListingSelect;
 }
 
-/** Guest card: no favorites relation, no seller ids (only the profile display name and department). */
+export function ownListingCardSelect(actor: Actor) {
+  return {
+    ...listingCardSelect(actor),
+    moderationStatus: true,
+    rejectionReason: true,
+    removalReason: true,
+    submittedAt: true,
+    publishedAt: true,
+    images: {
+      where: { revisionState: { in: ['LIVE', 'PROPOSED_DELETE'] as ('LIVE' | 'PROPOSED_DELETE')[] } },
+      orderBy: { order: 'asc' as const },
+      take: 1,
+      select: { id: true },
+    },
+    submissions: {
+      where: {
+        kind: 'EDIT' as const,
+        decision: { in: ['PENDING', 'REJECTED', 'APPROVED'] as ('PENDING' | 'REJECTED' | 'APPROVED')[] },
+      },
+      orderBy: [{ revision: 'desc' as const }],
+      take: 3,
+      select: { id: true, decision: true, reason: true },
+    },
+  } satisfies Prisma.ListingSelect;
+}
+
+/** Guest card: no favorites relation, no seller ids, no moderation metadata. */
 export function guestListingCardSelect() {
   return cardFields satisfies Prisma.ListingSelect;
 }
 
-/** Guest detail: no sellerId, no acceptedOfferId, no block relations. */
+/** Guest detail: no sellerId, no acceptedOfferId, no block relations, no moderation metadata. */
 export function guestListingDetailSelect() {
   return {
     ...cardFields,
     category: true,
     courseId: true,
     description: true,
+    publishedAt: true,
     updatedAt: true,
     images: { where: approvedImageWhere, orderBy: { order: 'asc' }, select: { id: true, order: true } },
   } satisfies Prisma.ListingSelect;
@@ -62,6 +102,7 @@ const partyProfile = { select: { profile: { select: { displayName: true, avatar:
 
 export function listingDetailSelect(actor: Actor) {
   const card = listingCardSelect(actor);
+  const staff = isModerator(actor);
   return {
     ...card,
     sellerId: true,
@@ -69,12 +110,35 @@ export function listingDetailSelect(actor: Actor) {
     category: true,
     courseId: true,
     description: true,
+    moderationStatus: true,
+    publishedAt: true,
+    submittedAt: true,
+    rejectionReason: true,
+    removalReason: true,
     updatedAt: true,
-    // The owner sees every photo with its review state; everybody else only approved ones.
+    // Owner and campus staff see every photo with its review/revision state; everybody else only approved live ones.
     images: {
-      where: { OR: [approvedImageWhere, { listing: { sellerId: actor.userId } }] },
+      where: staff ? undefined : { OR: [approvedImageWhere, { listing: { sellerId: actor.userId } }] },
       orderBy: { order: 'asc' },
-      select: { id: true, order: true, moderationStatus: true },
+      select: { id: true, order: true, moderationStatus: true, revisionState: true },
+    },
+    // Pending EDIT revision and most recent decided EDIT (for lastRejectedEditReason), owner and staff only.
+    submissions: {
+      where: {
+        kind: 'EDIT' as const,
+        decision: { in: ['PENDING', 'REJECTED', 'APPROVED'] as ('PENDING' | 'REJECTED' | 'APPROVED')[] },
+        ...(staff ? {} : { listing: { sellerId: actor.userId } }),
+      },
+      orderBy: [{ revision: 'desc' as const }],
+      take: 3,
+      select: {
+        id: true,
+        revision: true,
+        decision: true,
+        snapshot: true,
+        reason: true,
+        submittedAt: true,
+      },
     },
     // Interest requests: the owner receives them, a member sees only their own.
     offers: {
@@ -105,25 +169,34 @@ export function listingDetailSelect(actor: Actor) {
         recipient: partyProfile,
       },
     },
-    seller: { select: {
-      ...card.seller.select,
-      blocks: { where: { blockedId: actor.userId }, take: 1, select: { id: true } },
-      blockedBy: { where: { blockerId: actor.userId }, take: 1, select: { id: true } },
-    } },
+    seller: {
+      select: {
+        ...card.seller.select,
+        blocks: { where: { blockedId: actor.userId }, take: 1, select: { id: true } },
+        blockedBy: { where: { blockerId: actor.userId }, take: 1, select: { id: true } },
+      },
+    },
   } satisfies Prisma.ListingSelect;
 }
 
 type GuestListingCardRow = Prisma.ListingGetPayload<{ select: ReturnType<typeof guestListingCardSelect> }>;
 type GuestListingDetailRow = Prisma.ListingGetPayload<{ select: ReturnType<typeof guestListingDetailSelect> }>;
 type ListingCardRow = Prisma.ListingGetPayload<{ select: ReturnType<typeof listingCardSelect> }>;
+type OwnListingCardRow = Prisma.ListingGetPayload<{ select: ReturnType<typeof ownListingCardSelect> }>;
 type ListingDetailRow = Prisma.ListingGetPayload<{ select: ReturnType<typeof listingDetailSelect> }>;
 
-export function toListingImage(image: { id: string; order: number; moderationStatus?: ImageModerationStatus }): ListingImageDTO {
+export function toListingImage(image: {
+  id: string;
+  order: number;
+  moderationStatus?: ImageModerationStatus;
+  revisionState?: ListingImageRevisionStateValue;
+}): ListingImageDTO {
   return {
     id: image.id,
     imageUrl: `/api/images/${image.id}`,
     order: image.order,
     ...(image.moderationStatus ? { moderationStatus: image.moderationStatus } : {}),
+    ...(image.revisionState ? { revisionState: image.revisionState } : {}),
   };
 }
 
@@ -131,7 +204,27 @@ export function toListingCard(listing: ListingCardRow): ListingCardDTO {
   return { ...toGuestListingCard(listing), isFavorite: listing.favorites.length > 0 };
 }
 
-/** Public card fields only; `isFavorite` is absent (not false) so a guest payload carries no viewer state. */
+export function toOwnListingCard(listing: OwnListingCardRow): ListingCardDTO {
+  const hasPendingEdit = listing.submissions.some((sub) => sub.decision === 'PENDING');
+  const latestDecidedEdit = listing.submissions.find(
+    (sub) => sub.decision === 'REJECTED' || sub.decision === 'APPROVED',
+  );
+  const lastRejectedEditReason =
+    latestDecidedEdit?.decision === 'REJECTED' ? latestDecidedEdit.reason : null;
+
+  return {
+    ...toListingCard(listing),
+    moderationStatus: listing.moderationStatus,
+    rejectionReason: listing.rejectionReason,
+    removalReason: listing.removalReason,
+    submittedAt: listing.submittedAt?.toISOString() ?? null,
+    publishedAt: listing.publishedAt?.toISOString() ?? null,
+    hasPendingEdit,
+    lastRejectedEditReason,
+  };
+}
+
+/** Public card fields only; `isFavorite` and moderation fields are absent so a guest payload stays clean. */
 export function toGuestListingCard(listing: GuestListingCardRow): ListingCardDTO {
   const profile = listing.seller.profile;
   const seller = profile?.universityId === listing.universityId ? profile : undefined;
@@ -169,8 +262,36 @@ function toDelivery(listing: ListingDetailRow, actor: Actor): ListingDeliveryDTO
   };
 }
 
+function buildPendingEdit(listing: ListingDetailRow): PendingListingEditDTO | null {
+  const pending = listing.submissions.find((sub) => sub.decision === 'PENDING');
+  if (!pending) return null;
+  const snapshot = parseListingSnapshot(pending.snapshot);
+  if (!snapshot) return null;
+  const proposedImages = listing.images
+    .filter((img) => img.revisionState === 'PROPOSED')
+    .map(toListingImage);
+  const deletedImageIds =
+    snapshot.deletedImageIds ??
+    listing.images.filter((img) => img.revisionState === 'PROPOSED_DELETE').map((img) => img.id);
+
+  return {
+    submissionId: pending.id,
+    revision: pending.revision,
+    submittedAt: pending.submittedAt.toISOString(),
+    title: snapshot.title,
+    description: snapshot.description,
+    category: snapshot.category,
+    condition: snapshot.condition,
+    priceMode: snapshot.priceMode === 'SWAP' ? 'SWAP' : 'FREE',
+    courseId: snapshot.courseId,
+    proposedImages,
+    deletedImageIds,
+  };
+}
+
 export function toListingDetail(listing: ListingDetailRow, actor: Actor): ListingDetailDTO {
   const isOwner = listing.sellerId === actor.userId;
+  const canSeeModeration = isOwner || isModerator(actor);
   const own = listing.offers.find((offer) => !isOwner && offer.proposerId === actor.userId);
   const requests: ListingRequestDTO[] = isOwner
     ? listing.offers
@@ -184,8 +305,29 @@ export function toListingDetail(listing: ListingDetailRow, actor: Actor): Listin
           createdAt: offer.createdAt.toISOString(),
         }))
     : [];
+
+  const pendingEdit = canSeeModeration ? buildPendingEdit(listing) : undefined;
+  const latestDecidedEdit = canSeeModeration
+    ? listing.submissions.find((sub) => sub.decision === 'REJECTED' || sub.decision === 'APPROVED')
+    : undefined;
+  const lastRejectedEditReason = canSeeModeration
+    ? (latestDecidedEdit?.decision === 'REJECTED' ? latestDecidedEdit.reason : null)
+    : undefined;
+
   return {
     ...toListingCard(listing),
+    moderationStatus: listing.moderationStatus,
+    publishedAt: listing.publishedAt?.toISOString() ?? null,
+    ...(canSeeModeration
+      ? {
+          submittedAt: listing.submittedAt?.toISOString() ?? null,
+          rejectionReason: listing.rejectionReason,
+          removalReason: listing.removalReason,
+          hasPendingEdit: Boolean(pendingEdit),
+          pendingEdit,
+          lastRejectedEditReason,
+        }
+      : {}),
     description: listing.description,
     category: listing.category,
     courseId: listing.courseId,
@@ -194,10 +336,16 @@ export function toListingDetail(listing: ListingDetailRow, actor: Actor): Listin
     myRequest: own ? { offerId: own.id, conversationId: own.conversationId, status: own.status } : null,
     requests,
     delivery: toDelivery(listing, actor),
-    canMessage: !isOwner && listing.status === 'ACTIVE'
-      && !listing.seller.blocks.length && !listing.seller.blockedBy.length,
+    canMessage:
+      !isOwner &&
+      listing.status === 'ACTIVE' &&
+      listing.moderationStatus === 'APPROVED' &&
+      !listing.seller.blocks.length &&
+      !listing.seller.blockedBy.length,
     hasAcceptedOffer: listing.acceptedOfferId !== null,
-    images: listing.images.map(toListingImage),
+    images: listing.images.map((img) =>
+      canSeeModeration ? toListingImage(img) : toListingImage({ id: img.id, order: img.order }),
+    ),
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),
   };
@@ -210,6 +358,7 @@ export function toGuestListingDetail(listing: GuestListingDetailRow): GuestListi
     category: listing.category,
     courseId: listing.courseId,
     sellerAvatar: listing.seller.profile?.avatar,
+    publishedAt: listing.publishedAt?.toISOString() ?? null,
     images: listing.images.map(toListingImage),
     createdAt: listing.createdAt.toISOString(),
     updatedAt: listing.updatedAt.toISOString(),

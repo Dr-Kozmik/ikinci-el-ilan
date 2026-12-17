@@ -120,7 +120,7 @@ export async function createOrGetConversation(
     return await db.$transaction(async (tx) => {
       const listing = await tx.listing.findFirst({
         where: { id: listingId, universityId: actor.universityId },
-        select: { id: true, sellerId: true, status: true },
+        select: { id: true, sellerId: true, status: true, moderationStatus: true },
       });
       assert(listing, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
       assert(
@@ -139,12 +139,31 @@ export async function createOrGetConversation(
       }
 
       if (
+        listing.moderationStatus === 'PENDING' ||
+        listing.moderationStatus === 'REJECTED' ||
+        listing.moderationStatus === 'REMOVED'
+      ) {
+        throw new AppError(
+          'LISTING_NOT_APPROVED',
+          'Bu ilan için şu anda sohbet başlatılamaz.',
+          409,
+        );
+      }
+
+      if (
         listing.status === 'DRAFT' ||
         listing.status === 'HIDDEN' ||
         listing.status === 'ARCHIVED'
       ) {
         throw new AppError('LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
       }
+
+      assert(
+        listing.moderationStatus === 'APPROVED',
+        'LISTING_NOT_APPROVED',
+        'Bu ilan için şu anda sohbet başlatılamaz.',
+        409,
+      );
 
       assert(
         listing.status === 'ACTIVE',
@@ -393,7 +412,7 @@ export async function sendMessage(
       }
 
       assert(
-        conversation.listing.status !== 'HIDDEN',
+        conversation.listing.status !== 'HIDDEN' && conversation.listing.moderationStatus !== 'REMOVED',
         'LISTING_UNAVAILABLE',
         'Bu ilan erişime kapatıldığı için mesaj gönderilemiyor.',
         409,

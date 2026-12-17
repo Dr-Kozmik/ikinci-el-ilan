@@ -1,6 +1,7 @@
 import {
   isWithinEditWindow,
   type ForumContentState,
+  type ForumModerationStatusValue,
   type ForumPostPermissionsDTO,
   type ForumPostStatusValue,
   type ForumTopicPermissionsDTO,
@@ -43,7 +44,12 @@ export function contentVisibility(
 }
 
 export function topicPermissions(
-  topic: { status: ForumTopicStatusValue; authorId: string; createdAt: Date },
+  topic: {
+    status: ForumTopicStatusValue;
+    moderationStatus?: ForumModerationStatusValue;
+    authorId: string;
+    createdAt: Date;
+  },
   viewer: ForumViewer,
   now: Date = new Date(),
 ): ForumTopicPermissionsDTO {
@@ -51,6 +57,17 @@ export function topicPermissions(
   const own = topic.authorId === viewer.userId;
   const open = topic.status === 'OPEN';
   const locked = topic.status === 'LOCKED';
+  if (topic.moderationStatus && topic.moderationStatus !== 'APPROVED') {
+    const canEditUnapproved =
+      own && open && (topic.moderationStatus === 'PENDING' || topic.moderationStatus === 'REJECTED');
+    return {
+      edit: canEditUnapproved,
+      delete: own && (open || locked),
+      reply: false,
+      report: false,
+      moderate: viewer.moderator,
+    };
+  }
   return {
     edit: own && open && isWithinEditWindow(topic.createdAt, now),
     delete: own && (open || locked),

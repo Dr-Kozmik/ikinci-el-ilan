@@ -32,6 +32,8 @@ export const FORUM_LIMITS = {
 
 export const FORUM_TOPIC_STATUSES = ['OPEN', 'LOCKED', 'HIDDEN', 'DELETED'] as const;
 export type ForumTopicStatusValue = (typeof FORUM_TOPIC_STATUSES)[number];
+export const FORUM_MODERATION_STATUSES = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', 'REMOVED'] as const;
+export type ForumModerationStatusValue = (typeof FORUM_MODERATION_STATUSES)[number];
 export const FORUM_POST_STATUSES = ['VISIBLE', 'HIDDEN', 'DELETED'] as const;
 export type ForumPostStatusValue = (typeof FORUM_POST_STATUSES)[number];
 
@@ -273,6 +275,14 @@ export type ForumTopicPermissionsDTO = {
   moderate: boolean;
 };
 
+export type ForumTopicPendingEditDTO = {
+  submissionId: string;
+  revision: number;
+  submittedAt: string;
+  title: string;
+  body: string;
+};
+
 export type ForumTopicSummaryDTO = {
   id: string;
   category: { id: string; slug: string; name: string };
@@ -282,6 +292,12 @@ export type ForumTopicSummaryDTO = {
   excerpt: string | null;
   state: ForumContentState;
   status: ForumTopicStatusValue;
+  moderationStatus?: ForumModerationStatusValue;
+  publishedAt?: string | null;
+  submittedAt?: string | null;
+  rejectionReason?: string | null;
+  removalReason?: string | null;
+  pendingEdit?: ForumTopicPendingEditDTO | null;
   pinned: boolean;
   locked: boolean;
   postCount: number;

@@ -44,7 +44,12 @@ async function assertReportable(actor: BlockActor, type: ReportTargetType, id: s
   switch (type) {
     case 'LISTING': {
       const listing = await db.listing.findFirst({
-        where: { id, universityId: actor.universityId, status: { in: ['ACTIVE', 'RESERVED', 'SOLD'] } },
+        where: {
+          id,
+          universityId: actor.universityId,
+          moderationStatus: 'APPROVED',
+          status: { in: ['ACTIVE', 'RESERVED', 'SOLD'] },
+        },
         select: { sellerId: true },
       });
       if (!listing) throw new AppError('NOT_FOUND', 'İlan bulunamadı.', 404);
@@ -70,7 +75,12 @@ async function assertReportable(actor: BlockActor, type: ReportTargetType, id: s
     }
     case 'FORUM_TOPIC': {
       const topic = await db.forumTopic.findFirst({
-        where: { id, universityId: actor.universityId, status: { in: ['OPEN', 'LOCKED'] } },
+        where: {
+          id,
+          universityId: actor.universityId,
+          moderationStatus: 'APPROVED',
+          status: { in: ['OPEN', 'LOCKED'] },
+        },
         select: { authorId: true },
       });
       if (!topic) throw new AppError('NOT_FOUND', 'Konu bulunamadı.', 404);
@@ -79,7 +89,15 @@ async function assertReportable(actor: BlockActor, type: ReportTargetType, id: s
     }
     case 'FORUM_POST': {
       const post = await db.forumPost.findFirst({
-        where: { id, status: 'VISIBLE', topic: { universityId: actor.universityId, status: { in: ['OPEN', 'LOCKED'] } } },
+        where: {
+          id,
+          status: 'VISIBLE',
+          topic: {
+            universityId: actor.universityId,
+            moderationStatus: 'APPROVED',
+            status: { in: ['OPEN', 'LOCKED'] },
+          },
+        },
         select: { authorId: true },
       });
       if (!post) throw new AppError('NOT_FOUND', 'Yanıt bulunamadı.', 404);

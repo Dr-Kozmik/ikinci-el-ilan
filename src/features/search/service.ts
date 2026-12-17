@@ -2,6 +2,7 @@ import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
 import { isGuest, type Viewer } from '@/lib/viewer';
+import { publicListingListWhere } from '@/features/listings/access';
 import type { ListingCardDTO, ListingPageDTO } from '@/features/listings/contracts';
 import { guestListingCardSelect, listingCardSelect, toGuestListingCard, toListingCard } from '@/features/listings/dto';
 import { decodeListingCursor, encodeListingCursor } from '@/features/listings/pagination';
@@ -33,7 +34,9 @@ export async function searchListings(actor: Viewer, input: ListingSearchInput = 
   const query = compactSearch(filters.q ?? '');
 
   return db.$transaction(async (tx) => {
-    const where = [Prisma.sql`l."universityId" = ${actor.universityId} AND l.status = 'ACTIVE'`];
+    const where = [
+      Prisma.sql`l."universityId" = ${actor.universityId} AND l."moderationStatus" = 'APPROVED' AND l.status IN ('ACTIVE', 'RESERVED')`,
+    ];
     if (category) where.push(Prisma.sql`l.category = ${category}::"ListingCategory"`);
     if (condition) where.push(Prisma.sql`l.condition = ${condition}::"ListingCondition"`);
     if (mode) where.push(Prisma.sql`l."priceMode" = ${mode}::"PriceMode"`);
@@ -67,7 +70,7 @@ export async function searchListings(actor: Viewer, input: ListingSearchInput = 
     }
 
     if (cursor) {
-      const byDate = Prisma.sql`(l."createdAt", l.id) < (${cursor.createdAt}::timestamp, ${cursor.id})`;
+      const byDate = Prisma.sql`(COALESCE(l."publishedAt", l."createdAt"), l.id) < (${cursor.date}::timestamp, ${cursor.id})`;
       if (sort === 'newest') where.push(byDate);
       else {
         const operator = sort === 'price-asc' ? Prisma.sql`>` : Prisma.sql`<`;
@@ -85,17 +88,20 @@ export async function searchListings(actor: Viewer, input: ListingSearchInput = 
       LEFT JOIN "Course" c ON c.id = l."courseId" AND c."universityId" = l."universityId"
       LEFT JOIN "Profile" p ON p."userId" = l."sellerId" AND p."universityId" = l."universityId"
     ` : Prisma.empty;
-    const keys = await tx.$queryRaw<{ id: string; createdAt: Date; priceKurus: number }[]>`
-      SELECT l.id, l."createdAt", l."priceKurus"
+    const keys = await tx.$queryRaw<{ id: string; sortDate: Date; priceKurus: number }[]>`
+      SELECT l.id, COALESCE(l."publishedAt", l."createdAt") AS "sortDate", l."priceKurus"
       FROM "Listing" l ${departmentTables}
       WHERE ${Prisma.join(where, ' AND ')}
-      ORDER BY ${ordering} l."createdAt" DESC, l.id DESC
+      ORDER BY ${ordering} COALESCE(l."publishedAt", l."createdAt") DESC, l.id DESC
       LIMIT ${limit + 1}
     `;
     const page = keys.slice(0, limit);
     if (!page.length) return { items: [], nextCursor: null };
 
-    const ids = { id: { in: page.map(({ id }) => id) }, universityId: actor.universityId, status: 'ACTIVE' as const };
+    const ids: Prisma.ListingWhereInput = {
+      id: { in: page.map(({ id }) => id) },
+      ...publicListingListWhere(actor.universityId),
+    };
     const cards = new Map<string, ListingCardDTO>();
     if (isGuest(actor)) {
       const rows = await tx.listing.findMany({ where: ids, select: guestListingCardSelect() });

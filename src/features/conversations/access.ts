@@ -118,8 +118,17 @@ export const memberConversationSelect = {
       priceKurus: true,
       priceMode: true,
       status: true,
+      moderationStatus: true,
       acceptedOfferId: true,
-      images: { where: { moderationStatus: 'APPROVED' as const }, orderBy: { order: 'asc' as const }, take: 1, select: { id: true } },
+      images: {
+        where: {
+          moderationStatus: 'APPROVED' as const,
+          revisionState: { in: ['LIVE' as const, 'PROPOSED_DELETE' as const] },
+        },
+        orderBy: { order: 'asc' as const },
+        take: 1,
+        select: { id: true },
+      },
       seller: {
         select: {
           id: true,

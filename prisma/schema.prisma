@@ -72,6 +72,7 @@ enum NotificationType {
   OFFER
   SYSTEM
   FORUM
+  MODERATION
 }
 
 enum ReportStatus {
@@ -98,6 +99,45 @@ enum ModerationActionType {
   WARN_USER
   CHANGE_ROLE
   MANAGE_CATEGORY
+  APPROVE_LISTING
+  REJECT_LISTING
+  REMOVE_LISTING
+  APPROVE_TOPIC
+  REJECT_TOPIC
+  REMOVE_TOPIC
+  REMOVE_POST
+}
+
+enum ContentModerationStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  REMOVED
+}
+
+enum ModerationTarget {
+  LISTING
+  FORUM_TOPIC
+}
+
+enum SubmissionDecision {
+  PENDING
+  APPROVED
+  REJECTED
+  SUPERSEDED
+  WITHDRAWN
+}
+
+enum SubmissionKind {
+  INITIAL
+  EDIT
+}
+
+enum ListingImageRevisionState {
+  LIVE
+  PROPOSED
+  PROPOSED_DELETE
 }
 
 enum ForumTopicStatus {
@@ -155,8 +195,12 @@ model User {
   reportsAssigned   Report[]                 @relation("ReportAssignee")
   auditLogs         AuditLog[]               @relation("AuditActor")
   deletionRequests  AccountDeletionRequest[] @relation("DeletionRequester")
-  deletionsResolved AccountDeletionRequest[] @relation("DeletionResolver")
-  imagesReviewed    ListingImage[]           @relation("ImageReviewer")
+  deletionsResolved    AccountDeletionRequest[] @relation("DeletionResolver")
+  imagesReviewed       ListingImage[]           @relation("ImageReviewer")
+  listingsModerated    Listing[]                @relation("ListingModerator")
+  forumTopicsModerated ForumTopic[]             @relation("ForumTopicModerator")
+  submissionsAuthored  ModerationSubmission[]   @relation("SubmissionAuthor")
+  submissionsDecided   ModerationSubmission[]   @relation("SubmissionDecider")
 }
 
 model Session {
@@ -217,8 +261,9 @@ model University {
   listings        Listing[]
   reports         Report[]
   forumCategories ForumCategory[]
-  forumTopics     ForumTopic[]
-  auditLogs       AuditLog[]
+  forumTopics           ForumTopic[]
+  auditLogs             AuditLog[]
+  moderationSubmissions ModerationSubmission[]
 }
 
 model UniversityDomain {
@@ -302,22 +347,32 @@ model Listing {
   condition       ListingCondition
   priceMode       PriceMode
   priceKurus      Int
-  status          ListingStatus    @default(DRAFT)
-  acceptedOfferId String?          @unique
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  university      University       @relation(fields: [universityId], references: [id], onDelete: Restrict)
-  seller          User             @relation(fields: [sellerId], references: [id], onDelete: Restrict)
-  course          Course?          @relation(fields: [courseId, universityId], references: [id, universityId], onDelete: Restrict)
-  acceptedOffer   Offer?           @relation("Agreement", fields: [acceptedOfferId, id], references: [id, listingId], onDelete: Restrict, onUpdate: NoAction)
-  images          ListingImage[]
-  favorites       Favorite[]
-  conversations   Conversation[]
-  offers          Offer[]          @relation("ListingOffers")
-  reports         Report[]
+  status           ListingStatus           @default(DRAFT)
+  moderationStatus ContentModerationStatus @default(DRAFT)
+  publishedAt      DateTime?
+  submittedAt      DateTime?
+  rejectionReason  String?
+  removalReason    String?
+  moderatedAt      DateTime?
+  moderatedById    String?
+  acceptedOfferId  String?                 @unique
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  university       University              @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  seller           User                    @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  moderatedBy      User?                   @relation("ListingModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  course           Course?                 @relation(fields: [courseId, universityId], references: [id, universityId], onDelete: Restrict)
+  acceptedOffer    Offer?                  @relation("Agreement", fields: [acceptedOfferId, id], references: [id, listingId], onDelete: Restrict, onUpdate: NoAction)
+  images           ListingImage[]
+  favorites        Favorite[]
+  conversations    Conversation[]
+  offers           Offer[]                 @relation("ListingOffers")
+  reports          Report[]
+  submissions      ModerationSubmission[]
 
   @@unique([acceptedOfferId, id])
   @@index([universityId, status, createdAt, id])
+  @@index([universityId, moderationStatus, status, publishedAt, id])
   @@index([sellerId, status, createdAt, id])
   @@index([courseId, status])
 }
@@ -330,15 +385,19 @@ model ListingImage {
   mimeType         String
   sizeBytes        Int
   /// Only APPROVED photos are shown to anyone but the owner and moderators.
-  moderationStatus ImageModerationStatus @default(PENDING)
-  reviewedAt       DateTime?
-  reviewedById     String?
-  createdAt        DateTime              @default(now())
-  listing          Listing               @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  reviewedBy       User?                 @relation("ImageReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  moderationStatus    ImageModerationStatus     @default(PENDING)
+  revisionState       ListingImageRevisionState @default(LIVE)
+  pendingSubmissionId String?
+  reviewedAt          DateTime?
+  reviewedById        String?
+  createdAt           DateTime                  @default(now())
+  listing             Listing                   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reviewedBy          User?                     @relation("ImageReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  pendingSubmission   ModerationSubmission?     @relation("SubmissionImages", fields: [pendingSubmissionId], references: [id], onDelete: SetNull)
 
   @@unique([listingId, order])
   @@index([moderationStatus, createdAt, id])
+  @@index([pendingSubmissionId])
 }
 
 model Favorite {
@@ -512,17 +571,50 @@ model Report {
 }
 
 model ModerationAction {
-  id          String               @id @default(cuid())
-  moderatorId String
-  reportId    String?
-  action      ModerationActionType
-  reason      String
-  createdAt   DateTime             @default(now())
-  moderator   User                 @relation(fields: [moderatorId], references: [id], onDelete: Restrict)
-  report      Report?              @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  id           String                @id @default(cuid())
+  moderatorId  String
+  reportId     String?
+  submissionId String?
+  action       ModerationActionType
+  reason       String
+  createdAt    DateTime              @default(now())
+  moderator    User                  @relation(fields: [moderatorId], references: [id], onDelete: Restrict)
+  report       Report?               @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  submission   ModerationSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
 
   @@index([reportId, createdAt, id])
   @@index([moderatorId, createdAt])
+  @@index([submissionId])
+}
+
+model ModerationSubmission {
+  id           String             @id @default(cuid())
+  universityId String
+  target       ModerationTarget
+  kind         SubmissionKind     @default(INITIAL)
+  listingId    String?
+  topicId      String?
+  authorId     String
+  revision     Int                @default(1)
+  snapshot     Json
+  decision     SubmissionDecision @default(PENDING)
+  reason       String?
+  internalNote String?
+  submittedAt  DateTime           @default(now())
+  decidedAt    DateTime?
+  decidedById  String?
+  university   University         @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  listing      Listing?           @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  topic        ForumTopic?        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  author       User               @relation("SubmissionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  decidedBy    User?              @relation("SubmissionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  images       ListingImage[]     @relation("SubmissionImages")
+  actions      ModerationAction[]
+
+  @@index([universityId, target, decision, submittedAt])
+  @@index([listingId, revision])
+  @@index([topicId, revision])
+  @@index([authorId, submittedAt])
 }
 
 /// Append-only (UPDATE/DELETE are rejected by the "AuditLog_immutable" trigger).
@@ -577,28 +669,38 @@ model ForumCategory {
 }
 
 model ForumTopic {
-  id           String             @id @default(cuid())
-  universityId String
-  categoryId   String
-  authorId     String
-  title        String
-  body         String
-  status       ForumTopicStatus   @default(OPEN)
-  pinned       Boolean            @default(false)
-  postCount    Int                @default(0)
-  lastPostAt   DateTime           @default(now())
-  editedAt     DateTime?
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
-  university   University         @relation(fields: [universityId], references: [id], onDelete: Restrict)
-  category     ForumCategory      @relation(fields: [categoryId, universityId], references: [id, universityId], onDelete: Restrict)
-  author       User               @relation("ForumTopicAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  posts        ForumPost[]
-  follows      ForumTopicFollow[]
-  reports      Report[]
+  id               String                  @id @default(cuid())
+  universityId     String
+  categoryId       String
+  authorId         String
+  title            String
+  body             String
+  status           ForumTopicStatus        @default(OPEN)
+  moderationStatus ContentModerationStatus @default(PENDING)
+  publishedAt      DateTime?
+  submittedAt      DateTime?
+  rejectionReason  String?
+  removalReason    String?
+  moderatedAt      DateTime?
+  moderatedById    String?
+  pinned           Boolean                 @default(false)
+  postCount        Int                     @default(0)
+  lastPostAt       DateTime                @default(now())
+  editedAt         DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  university       University              @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  category         ForumCategory           @relation(fields: [categoryId, universityId], references: [id, universityId], onDelete: Restrict)
+  author           User                    @relation("ForumTopicAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  moderatedBy      User?                   @relation("ForumTopicModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  posts            ForumPost[]
+  follows          ForumTopicFollow[]
+  reports          Report[]
+  submissions      ModerationSubmission[]
 
   @@unique([id, universityId])
   @@index([universityId, categoryId, pinned, lastPostAt, id])
+  @@index([universityId, moderationStatus, categoryId, lastPostAt, id])
   @@index([universityId, createdAt, id])
   @@index([authorId, createdAt])
 }

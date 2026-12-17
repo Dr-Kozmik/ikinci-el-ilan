@@ -23,6 +23,7 @@ export async function listPendingImages(actor: Actor, input: ListPendingImagesQu
   const rows = await db.listingImage.findMany({
     where: {
       moderationStatus: 'PENDING',
+      revisionState: 'LIVE',
       listing: { universityId: actor.universityId },
       ...keysetWhere(decodeCursor(cursor), 'asc'),
     },
@@ -59,7 +60,9 @@ export async function listPendingImages(actor: Actor, input: ListPendingImagesQu
 export async function countPendingImages(actor: Actor): Promise<number> {
   assertModerator(actor);
   const [listings, profiles] = await Promise.all([
-    db.listingImage.count({ where: { moderationStatus: 'PENDING', listing: { universityId: actor.universityId } } }),
+    db.listingImage.count({
+      where: { moderationStatus: 'PENDING', revisionState: 'LIVE', listing: { universityId: actor.universityId } },
+    }),
     db.profile.count({ where: { photoId: { not: null }, photoStatus: 'PENDING', universityId: actor.universityId } }),
   ]);
   return listings + profiles;

@@ -6,7 +6,7 @@ export const notificationIdSchema = z
   .max(128)
   .regex(/^[a-zA-Z0-9_-]+$/, 'Geçersiz bildirim kimliği.');
 
-export const NOTIFICATION_TYPES = ['MESSAGE', 'OFFER', 'SYSTEM', 'FORUM'] as const;
+export const NOTIFICATION_TYPES = ['MESSAGE', 'OFFER', 'SYSTEM', 'FORUM', 'MODERATION'] as const;
 export type NotificationTypeValue = (typeof NOTIFICATION_TYPES)[number];
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 

@@ -41,6 +41,14 @@ export const AUDIT_ACTIONS = [
   // Photo moderation (ADR-013)
   'APPROVE_IMAGE',
   'REJECT_IMAGE',
+  // Mandatory content moderation (ADR-017)
+  'APPROVE_LISTING',
+  'REJECT_LISTING',
+  'REMOVE_LISTING',
+  'APPROVE_TOPIC',
+  'REJECT_TOPIC',
+  'REMOVE_TOPIC',
+  'REMOVE_POST',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

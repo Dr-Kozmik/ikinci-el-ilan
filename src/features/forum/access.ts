@@ -28,25 +28,45 @@ export async function forumViewer(actor: Pick<Actor, 'userId' | 'role'> | Viewer
 }
 
 /**
- * Topics a viewer may find in lists. Moderators see everything of their campus. Members see open and locked
- * topics, their own hidden topics (as a placeholder) and deleted topics that still have replies (as
- * "[silindi]"); topics of users they blocked are left out.
+ * Single-source predicate for publicly visible forum topics (docs/specs/MODERATION_APPROVAL.md §2).
+ * Only APPROVED topics in OPEN or LOCKED status appear publicly or in category counts.
+ */
+export function publicForumTopicWhere(universityId: string): Prisma.ForumTopicWhereInput {
+  return {
+    universityId,
+    moderationStatus: 'APPROVED',
+    status: { in: ['OPEN', 'LOCKED'] },
+  };
+}
+
+/**
+ * Topics a viewer may find in public forum lists (docs/specs/MODERATION_APPROVAL.md §2).
+ * PENDING/REJECTED/DRAFT topics never appear in public forum lists (not even to the author or
+ * moderators — moderators review pending content in the admin queue).
  */
 export function visibleTopicWhere(actor: Pick<Viewer, 'universityId' | 'userId'>, viewer: ForumViewer): Prisma.ForumTopicWhereInput {
   const base: Prisma.ForumTopicWhereInput = { universityId: actor.universityId };
-  if (viewer.moderator) return base;
-  // Guests: only the default campus' open/locked topics and deleted topics that still have replies ("[silindi]").
+  if (viewer.moderator) {
+    return { ...base, moderationStatus: { in: ['APPROVED', 'REMOVED'] } };
+  }
+  // Guests: only the default campus' approved open/locked topics and approved deleted topics that still have replies ("[silindi]").
   if (viewer.guest || actor.userId === null) {
-    return { ...base, OR: [{ status: { in: ['OPEN', 'LOCKED'] } }, { status: 'DELETED', postCount: { gt: 0 } }] };
+    return {
+      ...base,
+      OR: [
+        { moderationStatus: 'APPROVED', status: { in: ['OPEN', 'LOCKED'] } },
+        { moderationStatus: 'APPROVED', status: 'DELETED', postCount: { gt: 0 } },
+      ],
+    };
   }
   const blocked = [...viewer.blockedIds];
   return {
     ...base,
     ...(blocked.length ? { authorId: { notIn: blocked } } : {}),
     OR: [
-      { status: { in: ['OPEN', 'LOCKED'] } },
+      { moderationStatus: 'APPROVED', status: { in: ['OPEN', 'LOCKED'] } },
       { status: 'HIDDEN', authorId: actor.userId },
-      { status: 'DELETED', postCount: { gt: 0 } },
+      { moderationStatus: 'APPROVED', status: 'DELETED', postCount: { gt: 0 } },
     ],
   };
 }

@@ -23,6 +23,26 @@ export async function lockListing(tx: Prisma.TransactionClient, id: string): Pro
   return rows.length === 1;
 }
 
+/** Acquire before checking/updating forum topic moderation or edit state. */
+export async function lockForumTopic(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "ForumTopic" WHERE id = ${id} FOR UPDATE
+  `;
+  return rows.length === 1;
+}
+
+/** Acquire before deciding a moderation submission inside the actor's campus. */
+export async function lockModerationSubmission(
+  tx: Prisma.TransactionClient,
+  id: string,
+  universityId: string,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "ModerationSubmission" WHERE id = ${id} AND "universityId" = ${universityId} FOR UPDATE
+  `;
+  return rows.length === 1;
+}
+
 /**
  * Pass all recipients together, inside the transaction that writes their events.
  * The increment holds the row lock through commit, including the first allocation.

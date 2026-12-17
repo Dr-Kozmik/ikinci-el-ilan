@@ -1,9 +1,10 @@
 import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { writeAudit, type AuditAction } from '@/lib/audit';
-import { db } from '@/lib/db';
+import { db, lockForumTopic } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { assertAdmin, assertModerator, type Actor } from '@/lib/permissions';
+import { buildForumTopicSnapshot } from '@/features/moderation/snapshots';
 import {
   RESERVED_CATEGORY_SLUGS,
   forumIdSchema,
@@ -120,49 +121,146 @@ async function stepTopic(
   });
 }
 
-/** OPEN|LOCKED -> HIDDEN. Audit HIDE_TOPIC. MODERATOR+. */
+/** OPEN|LOCKED -> HIDDEN (moderationStatus=REMOVED). Withdraws open PENDING submissions. Audit HIDE_TOPIC. MODERATOR+. */
 export async function hideTopic(
   actor: Actor,
   topicId: string,
   input: ModerationReasonInput,
   options?: ForumModerationOptions,
 ): Promise<ForumModerationResultDTO> {
-  return stepTopic(
-    actor,
-    topicId,
-    input,
-    {
-      from: ['OPEN', 'LOCKED'],
-      to: 'HIDDEN',
+  assertModerator(actor);
+  const id = parseId(topicId, 'topic');
+  const { reason } = moderationReasonSchema.parse(input);
+  const now = new Date();
+  return db.$transaction(async (tx) => {
+    await lockForumTopic(tx, id);
+    const topic = await tx.forumTopic.findFirst({
+      where: { id, universityId: actor.universityId },
+      select: { id: true, status: true, authorId: true },
+    });
+    if (!topic) throw notFound('topic');
+    const { count } = await tx.forumTopic.updateMany({
+      where: { id, universityId: actor.universityId, status: { in: ['OPEN', 'LOCKED'] } },
+      data: {
+        status: 'HIDDEN',
+        moderationStatus: 'REMOVED',
+        removalReason: reason,
+        moderatedAt: now,
+        moderatedById: actor.userId,
+        pinned: false,
+      },
+    });
+    if (count === 0) throw invalidTransition('Bu konu zaten gizli veya silinmiş.');
+    await tx.moderationSubmission.updateMany({
+      where: { topicId: id, decision: 'PENDING' },
+      data: { decision: 'WITHDRAWN', decidedAt: now, decidedById: actor.userId },
+    });
+    await writeAudit(tx, {
+      universityId: actor.universityId,
+      actorId: actor.userId,
       action: 'HIDE_TOPIC',
-      conflict: 'Bu konu zaten gizli veya silinmiş.',
+      targetType: 'FORUM_TOPIC',
+      targetId: id,
+      reason,
+      meta: { from: topic.status, to: 'HIDDEN', moderationStatus: 'REMOVED' },
+    });
+    await recordReportAction(tx, actor, options, { topicId: id }, 'HIDE_TOPIC', reason);
+    await notifyModeration(tx, {
+      userId: topic.authorId,
+      actorId: actor.userId,
       headline: 'Konun moderatörler tarafından gizlendi',
-      extra: { pinned: false },
-    },
-    options,
-  );
+      reason,
+      href: `/forum/konu/${id}`,
+    });
+    return { id, status: 'HIDDEN' };
+  });
 }
 
-/** HIDDEN -> OPEN. Audit RESTORE_CONTENT. MODERATOR+. */
+/** HIDDEN -> OPEN (moderationStatus=PENDING, fresh INITIAL submission). Audit RESTORE_CONTENT. ADMIN only (Spec §5). */
 export async function restoreTopic(
   actor: Actor,
   topicId: string,
   input: ModerationReasonInput,
   options?: ForumModerationOptions,
 ): Promise<ForumModerationResultDTO> {
-  return stepTopic(
-    actor,
-    topicId,
-    input,
-    {
-      from: ['HIDDEN'],
-      to: 'OPEN',
+  assertAdmin(actor);
+  const id = parseId(topicId, 'topic');
+  const { reason } = moderationReasonSchema.parse(input);
+  const now = new Date();
+  return db.$transaction(async (tx) => {
+    await lockForumTopic(tx, id);
+    const topic = await tx.forumTopic.findFirst({
+      where: { id, universityId: actor.universityId },
+      select: {
+        id: true,
+        status: true,
+        authorId: true,
+        title: true,
+        body: true,
+        categoryId: true,
+        category: { select: { name: true } },
+      },
+    });
+    if (!topic) throw notFound('topic');
+    const { count } = await tx.forumTopic.updateMany({
+      where: { id, universityId: actor.universityId, status: 'HIDDEN' },
+      data: {
+        status: 'OPEN',
+        moderationStatus: 'PENDING',
+        removalReason: null,
+        submittedAt: now,
+        moderatedAt: now,
+        moderatedById: actor.userId,
+      },
+    });
+    if (count === 0) throw invalidTransition('Yalnızca gizlenmiş konular geri alınabilir.');
+    await tx.moderationSubmission.updateMany({
+      where: { topicId: id, decision: 'PENDING' },
+      data: { decision: 'SUPERSEDED', decidedAt: now, decidedById: actor.userId },
+    });
+    const maxRev = await tx.moderationSubmission.aggregate({
+      where: { topicId: id },
+      _max: { revision: true },
+    });
+    const revision = (maxRev._max.revision ?? 0) + 1;
+    const submission = await tx.moderationSubmission.create({
+      data: {
+        universityId: actor.universityId,
+        target: 'FORUM_TOPIC',
+        kind: 'INITIAL',
+        topicId: id,
+        authorId: topic.authorId,
+        revision,
+        snapshot: buildForumTopicSnapshot({
+          title: topic.title,
+          body: topic.body,
+          categoryId: topic.categoryId,
+          categoryName: topic.category.name,
+        }),
+        decision: 'PENDING',
+        submittedAt: now,
+      },
+      select: { id: true },
+    });
+    await writeAudit(tx, {
+      universityId: actor.universityId,
+      actorId: actor.userId,
       action: 'RESTORE_CONTENT',
-      conflict: 'Yalnızca gizlenmiş konular geri alınabilir.',
-      headline: 'Konun yeniden yayında',
-    },
-    options,
-  );
+      targetType: 'FORUM_TOPIC',
+      targetId: id,
+      reason,
+      meta: { from: topic.status, to: 'OPEN', moderationStatus: 'PENDING', submissionId: submission.id },
+    });
+    await recordReportAction(tx, actor, options, { topicId: id }, 'RESTORE_CONTENT', reason);
+    await notifyModeration(tx, {
+      userId: topic.authorId,
+      actorId: actor.userId,
+      headline: 'Konun yeniden incelemeye alındı',
+      reason,
+      href: `/forum/konu/${id}`,
+    });
+    return { id, status: 'OPEN' };
+  });
 }
 
 /** OPEN -> LOCKED. Audit LOCK_TOPIC. MODERATOR+. */
