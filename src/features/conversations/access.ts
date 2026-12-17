@@ -147,10 +147,38 @@ export const memberConversationSelect = {
     select: {
       userId: true,
       lastReadMessageId: true,
+      clearedAt: true,
+      hiddenAt: true,
       lastReadMessage: { select: { id: true, createdAt: true } },
     },
   },
 } satisfies Prisma.ConversationSelect;
+
+/**
+ * "Sohbeti sil" (ADR-019): messages a member cleared stay in the database (the other member and report-bound
+ * moderation still read them) but are filtered out of that member's reads.
+ */
+export function visibleMessagesWhere(clearedAt: Date | null | undefined): Prisma.MessageWhereInput {
+  return clearedAt ? { createdAt: { gt: clearedAt } } : {};
+}
+
+/**
+ * Offers a member still sees after clearing: those created later plus open ones (PENDING / ACCEPTED), because
+ * they carry actions (accept, cancel, handover) that must stay reachable.
+ */
+export function visibleOffersWhere(clearedAt: Date | null | undefined): Prisma.OfferWhereInput {
+  return clearedAt
+    ? { OR: [{ createdAt: { gt: clearedAt } }, { status: { in: ['PENDING', 'ACCEPTED'] } }] }
+    : {};
+}
+
+/** A new message or request brings a conversation back to the inbox of every member who deleted it. */
+export async function unhideConversation(tx: Prisma.TransactionClient, conversationId: string): Promise<void> {
+  await tx.conversationMember.updateMany({
+    where: { conversationId, hiddenAt: { not: null } },
+    data: { hiddenAt: null },
+  });
+}
 
 export type MemberConversationRow = Prisma.ConversationGetPayload<{
   select: typeof memberConversationSelect;

@@ -25,6 +25,7 @@ import {
   Presentation,
   Share2,
   ShieldCheck,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import { Button, ButtonLink, PageContainer, StatusBadge } from '@/components/ui';
@@ -114,6 +115,7 @@ function CategoryEmptyIcon({ category }: { category?: ListingCategoryValue }) {
 }
 
 function primaryListingBadge(status: string, moderationStatus?: ContentModerationStatusValue) {
+  if (status === 'DELETED') return { label: 'Sahibi sildi', tone: 'negative' as const };
   if (moderationStatus === 'REMOVED' || status === 'HIDDEN') {
     return { label: 'Yayından kaldırıldı', tone: 'negative' as const };
   }
@@ -287,6 +289,7 @@ export function ListingDetail({
   const [report, setReport] = useState(false);
   const [reportDone, setReportDone] = useState('');
   const [shareStatus, setShareStatus] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   async function action(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -329,6 +332,20 @@ export function ListingDetail({
         body: JSON.stringify({ action: next }),
       }),
     );
+  }
+
+  /** Owner deletion (ADR-019); the server decides between deleting and keeping a hidden history row. */
+  async function deleteOwnListing() {
+    setBusy(true);
+    setNotice('');
+    try {
+      await request(`/api/listings/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      router.push('/profil/ilanlarim');
+    } catch (e) {
+      setConfirmDelete(false);
+      setNotice(e instanceof Error ? e.message : 'İlan silinemedi.');
+      setBusy(false);
+    }
   }
 
   async function chat() {
@@ -687,6 +704,28 @@ export function ListingDetail({
                         <Share2 size={18} aria-hidden="true" />
                         Bağlantıyı paylaş
                       </Button>
+                      {!confirmDelete && (
+                        <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                          <Trash2 size={18} aria-hidden="true" />
+                          İlanı sil
+                        </Button>
+                      )}
+                      {confirmDelete && (
+                        <div role="group" aria-label="İlanı silme onayı" className="grid w-full gap-2">
+                          <p className="text-xs text-[var(--muted)]">
+                            Bu işlem geri alınamaz. İlan kampüsten kaldırılır, bekleyen talepler kapanır, fotoğraf ve
+                            dosyalar silinir. Talip olanlarla yaptığın mesajlar sohbetlerde kalır.
+                          </p>
+                          <div className="flex flex-wrap gap-3">
+                            <Button variant="navy" disabled={busy} onClick={() => void deleteOwnListing()}>
+                              {busy ? 'Siliniyor…' : 'Silmeyi onayla'}
+                            </Button>
+                            <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                              Vazgeç
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : isDigital ? (
                     <div className="flex flex-wrap gap-3">

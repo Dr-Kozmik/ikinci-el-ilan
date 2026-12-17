@@ -10,6 +10,7 @@ export const USER_EVENT_TYPES = [
   'listing.updated',
   'notification.created',
   'notification.read',
+  'conversation.cleared',
 ] as const;
 
 export const userEventTypeSchema = z.enum(USER_EVENT_TYPES);
@@ -100,6 +101,12 @@ export type ListingUpdatedPayload = {
   receivedAt?: string | null;
 };
 
+/** The member deleted the conversation for themselves ("Sohbeti sil", ADR-019); sent to that member only. */
+export type ConversationClearedPayload = {
+  conversationId: string;
+  clearedAt: string;
+};
+
 export type NotificationCreatedPayload = {
   notification: EventNotificationPayloadDTO;
 };
@@ -118,6 +125,7 @@ export type UserEventPayloadMap = {
   'listing.updated': ListingUpdatedPayload;
   'notification.created': NotificationCreatedPayload;
   'notification.read': NotificationReadPayload;
+  'conversation.cleared': ConversationClearedPayload;
 };
 
 export type UserEventDTO<T extends UserEventType = UserEventType> = {

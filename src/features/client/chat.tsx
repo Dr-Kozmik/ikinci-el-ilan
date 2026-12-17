@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -16,6 +17,7 @@ import {
   RotateCcw,
   Send,
   ShieldAlert,
+  Trash2,
   WifiOff,
 } from 'lucide-react';
 import {
@@ -117,7 +119,7 @@ function ConversationRow({
           )}
         </div>
         <p className="mt-0.5 truncate text-xs font-semibold text-[var(--navy)]">
-          {conversation.listing.title}
+          {conversation.listing.status === 'DELETED' ? `İlan kaldırıldı · ${conversation.listing.title}` : conversation.listing.title}
         </p>
         <p className="mt-1 truncate text-xs text-[var(--muted)]">
           {conversation.lastMessage?.body ?? 'Talep ve buluşma ayrıntılarını konuşun.'}
@@ -170,7 +172,8 @@ export function ConversationList() {
         event.type === 'offer.created' ||
         event.type === 'offer.updated' ||
         event.type === 'listing.updated' ||
-        event.type === 'conversation.read'
+        event.type === 'conversation.read' ||
+        event.type === 'conversation.cleared'
       ) {
         void loadConversations();
       }
@@ -297,6 +300,8 @@ export function Chat({ id }: { id: string }) {
   const [actionBusy, setActionBusy] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const router = useRouter();
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -408,7 +413,8 @@ export function Chat({ id }: { id: string }) {
         event.type === 'offer.created' ||
         event.type === 'offer.updated' ||
         event.type === 'listing.updated' ||
-        event.type === 'conversation.read'
+        event.type === 'conversation.read' ||
+        event.type === 'conversation.cleared'
       ) {
         void loadSidebar();
       }
@@ -633,6 +639,19 @@ export function Chat({ id }: { id: string }) {
     }
   }
 
+  /** "Sohbeti sil" (ADR-019): hides the conversation for this member only, then returns to the inbox. */
+  async function handleDeleteConversation() {
+    setActionBusy(true);
+    setNotice('');
+    try {
+      await request(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      router.push('/mesajlar');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Sohbet silinemedi.');
+      setActionBusy(false);
+    }
+  }
+
   async function handleSubmitReport() {
     const trimmed = reportReason.trim();
     if (trimmed.length < 10) {
@@ -682,7 +701,8 @@ export function Chat({ id }: { id: string }) {
   const acceptedOfferId = timelineState.acceptedOfferId;
   const canNegotiate =
     listingStatus === 'ACTIVE' && acceptedOfferId === null && !detail.isBlocked;
-  const canSendMessage = !detail.isBlocked && listingStatus !== 'HIDDEN';
+  const listingDeleted = listingStatus === 'DELETED';
+  const canSendMessage = !detail.isBlocked && listingStatus !== 'HIDDEN' && !listingDeleted;
   const isSeller = detail.listing.sellerId === detail.currentUserId;
   const hasOpenRequest = offers.some(
     (offer) => offer.proposerId === detail.currentUserId && (offer.status === 'PENDING' || offer.status === 'ACCEPTED'),
@@ -761,15 +781,21 @@ export function Chat({ id }: { id: string }) {
                   </span>{' '}
                   {detail.otherUser.displayName}
                 </h1>
-                <Link
-                  href={`/ilan/${detail.listing.id}`}
-                  className="block truncate text-xs md:text-sm font-medium text-[var(--muted)] underline underline-offset-2 hover:text-[var(--navy)]"
-                >
-                  {detail.listing.title}
-                </Link>
+                {listingDeleted ? (
+                  <p className="block truncate text-xs md:text-sm font-medium text-[var(--muted)]">
+                    {detail.listing.title}
+                  </p>
+                ) : (
+                  <Link
+                    href={`/ilan/${detail.listing.id}`}
+                    className="block truncate text-xs md:text-sm font-medium text-[var(--muted)] underline underline-offset-2 hover:text-[var(--navy)]"
+                  >
+                    {detail.listing.title}
+                  </Link>
+                )}
               </div>
 
-              <StatusBadge status={listingStatus} />
+              <StatusBadge status={listingStatus} label={listingDeleted ? 'İlan kaldırıldı' : undefined} />
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
@@ -804,6 +830,16 @@ export function Chat({ id }: { id: string }) {
             <div className="campus-offline-banner shrink-0" role="status">
               <WifiOff size={16} aria-hidden="true" />
               <span>Çevrimdışısın. Bağlantı dönünce mesajlar otomatik yenilenecek.</span>
+            </div>
+          )}
+
+          {listingDeleted && (
+            <div
+              className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs md:text-sm text-[var(--muted)]"
+              role="status"
+            >
+              <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+              <span>Bu ilan sahibi tarafından kaldırıldı. Mesaj geçmişi korunur; yeni mesaj gönderilemez.</span>
             </div>
           )}
 
@@ -1104,7 +1140,7 @@ export function Chat({ id }: { id: string }) {
               </Button>
             </form>
 
-            <div className="campus-chat__actions flex flex-wrap items-center gap-1" data-report-open={reportOpen ? 'true' : 'false'}>
+            <div className="campus-chat__actions flex flex-wrap items-center gap-1" data-report-open={reportOpen || deleteOpen ? 'true' : 'false'}>
               {canNegotiate && !isSeller && !hasOpenRequest && (
                 <Button
                   variant="ghost"
@@ -1122,6 +1158,7 @@ export function Chat({ id }: { id: string }) {
                 size="sm"
                 onClick={() => {
                   setReportOpen((open) => !open);
+                  setDeleteOpen(false);
                   setNotice('');
                 }}
               >
@@ -1138,7 +1175,40 @@ export function Chat({ id }: { id: string }) {
                 <Ban size={15} aria-hidden="true" />
                 {detail.blockedByMe ? 'Engeli kaldır' : 'Engelle'}
               </Button>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={actionBusy}
+                onClick={() => {
+                  setDeleteOpen((open) => !open);
+                  setReportOpen(false);
+                  setNotice('');
+                }}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                Sohbeti sil
+              </Button>
             </div>
+
+            {deleteOpen && (
+              <div
+                role="group"
+                aria-label="Sohbeti silme onayı"
+                className="flex flex-wrap items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3"
+              >
+                <p className="w-full text-xs md:text-sm text-[var(--muted)]">
+                  Sohbet yalnızca senin için silinir. Karşı taraf kendi kopyasını görmeye devam eder. Yeni bir
+                  mesaj gelirse sohbet yalnızca yeni mesajlarla yeniden görünür.
+                </p>
+                <Button size="sm" variant="navy" disabled={actionBusy} onClick={() => void handleDeleteConversation()}>
+                  {actionBusy ? 'Siliniyor…' : 'Silmeyi onayla'}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" disabled={actionBusy} onClick={() => setDeleteOpen(false)}>
+                  Vazgeç
+                </Button>
+              </div>
+            )}
 
             {reportOpen && (
               <form

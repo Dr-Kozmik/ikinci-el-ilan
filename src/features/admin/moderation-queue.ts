@@ -1136,6 +1136,9 @@ export async function removeContent(actor: Actor, rawInput: unknown): Promise<Re
         select: { id: true, title: true, status: true, moderationStatus: true, sellerId: true },
       });
       if (!listing) throw new AppError('NOT_FOUND', 'İlan bulunamadı.', 404);
+      if (listing.status === 'DELETED') {
+        throw new AppError('LISTING_DELETED', 'İlan sahibi tarafından silindi; üzerinde işlem yapılamaz.', 409);
+      }
       if (listing.status === 'DRAFT' || listing.moderationStatus === 'DRAFT') {
         throw new AppError('INVALID_STATE', 'Taslak ilanlar kaldırılamaz.', 409);
       }

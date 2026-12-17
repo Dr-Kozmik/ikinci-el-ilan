@@ -280,7 +280,7 @@ export async function getLiveModerationTargetKeys(
             universityId: actor.universityId,
             id: { in: listingIds },
             moderationStatus: 'APPROVED',
-            status: { notIn: ['HIDDEN', 'DRAFT'] },
+            status: { notIn: ['HIDDEN', 'DRAFT', 'DELETED'] },
           },
           select: { id: true },
         })

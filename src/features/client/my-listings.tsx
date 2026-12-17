@@ -299,7 +299,7 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
     }
   }
 
-  async function deleteDraft(listingId: string) {
+  async function deleteListing(listingId: string) {
     setBusyId(listingId);
     setActionError('');
     setNotice('');
@@ -308,14 +308,15 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
         method: 'DELETE',
       });
       setConfirmDeleteId(null);
-      setNotice('Taslak ilan silindi.');
+      setNotice('İlan silindi.');
       await refresh();
     } catch (failure) {
       if (failure instanceof ClientError && failure.status === 401) {
         router.replace('/giris?next=' + encodeURIComponent('/profil/ilanlarim'));
         return;
       }
-      setActionError(failure instanceof ClientError ? failure.message : 'Taslak silinemedi.');
+      setConfirmDeleteId(null);
+      setActionError(failure instanceof ClientError ? failure.message : 'İlan silinemedi.');
     } finally {
       setBusyId(null);
     }
@@ -608,36 +609,6 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                           <Send size={16} aria-hidden="true" />
                           {isBusy ? 'Gönderiliyor…' : 'Onaya gönder'}
                         </Button>
-                        {isConfirmingDelete ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              variant="navy"
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() => void deleteDraft(item.id)}
-                            >
-                              {isBusy ? 'Siliniyor…' : 'Silmeyi onayla'}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() => setConfirmDeleteId(null)}
-                            >
-                              Vazgeç
-                            </Button>
-                          </div>
-                        ) : (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => setConfirmDeleteId(item.id)}
-                          >
-                            <Trash2 size={16} aria-hidden="true" />
-                            Taslağı sil
-                          </Button>
-                        )}
                       </>
                     )}
 
@@ -737,7 +708,50 @@ export function MyListings({ basePath = '/ilanlarim' }: { basePath?: '/ilanlarim
                         İlanı görüntüle
                       </ButtonLink>
                     )}
+
+                    {!isConfirmingDelete && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setActionError('');
+                          setConfirmDeleteId(item.id);
+                        }}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                        Sil
+                      </Button>
+                    )}
                   </div>
+
+                  {isConfirmingDelete && (
+                    <div role="group" aria-label="İlanı silme onayı" className="grid gap-2">
+                      <p className="text-xs text-[var(--muted)]">
+                        {isDraft
+                          ? 'Taslak kalıcı olarak silinir. Bu işlem geri alınamaz.'
+                          : 'Bu işlem geri alınamaz. İlan kampüsten kaldırılır, bekleyen talepler kapanır, fotoğraf ve dosyalar silinir. Talip olanlarla yaptığın mesajlar sohbetlerde kalır.'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="navy"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => void deleteListing(item.id)}
+                        >
+                          {isBusy ? 'Siliniyor…' : 'Silmeyi onayla'}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Vazgeç
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </Card>
             );

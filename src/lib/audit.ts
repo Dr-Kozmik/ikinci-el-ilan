@@ -49,6 +49,8 @@ export const AUDIT_ACTIONS = [
   'REJECT_TOPIC',
   'REMOVE_TOPIC',
   'REMOVE_POST',
+  // Owner deletion (ADR-019): a member deletes their own listing that has history (soft delete).
+  'OWNER_DELETE_LISTING',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

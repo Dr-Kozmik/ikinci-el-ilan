@@ -79,6 +79,8 @@ enum ListingStatus {
   SOLD
   ARCHIVED
   HIDDEN
+  /// Deleted by its owner (ADR-019): invisible to everyone but campus staff; deletedAt is set.
+  DELETED
 }
 
 enum OfferStatus {
@@ -384,6 +386,8 @@ model Listing {
   removalReason    String?
   moderatedAt      DateTime?
   moderatedById    String?
+  /// Set exactly when status = DELETED (CHECK "Listing_deleted_consistent").
+  deletedAt        DateTime?
   acceptedOfferId  String?                 @unique
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @updatedAt
@@ -486,12 +490,17 @@ model ConversationMember {
   conversationId    String
   userId            String
   lastReadMessageId String?
+  /// "Sohbeti sil" (ADR-019): messages created at or before this instant are hidden for this member only.
+  clearedAt         DateTime?
+  /// Hidden from this member's inbox; cleared again when a new message or request arrives.
+  hiddenAt          DateTime?
   conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   lastReadMessage   Message?     @relation(fields: [lastReadMessageId, conversationId], references: [id, conversationId], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([conversationId, userId])
   @@index([userId, conversationId])
+  @@index([userId, hiddenAt])
 }
 
 model Message {

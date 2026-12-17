@@ -167,6 +167,7 @@ export const AUDIT_ACTION_LABEL: Readonly<Record<AuditAction, string>> = {
   REJECT_TOPIC: 'Forum konusu reddedildi',
   REMOVE_TOPIC: 'Forum konusu yayından kaldırıldı',
   REMOVE_POST: 'Forum yanıtı yayından kaldırıldı',
+  OWNER_DELETE_LISTING: 'İlan sahibi ilanı sildi',
 };
 
 export const AUDIT_TARGET_LABEL: Readonly<Record<AuditTargetType, string>> = {
