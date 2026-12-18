@@ -61,4 +61,5 @@ const STATUS: Record<(typeof ADMIN_LISTING_STATUSES)[number], string> = {
   ARCHIVED: 'Arşiv',
   HIDDEN: 'Gizli',
   DRAFT: 'Taslak',
+  DELETED: 'Sahibi sildi',
 };

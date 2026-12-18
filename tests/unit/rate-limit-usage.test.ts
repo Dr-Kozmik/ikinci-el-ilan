@@ -5,6 +5,8 @@ const wired: [string, string][] = [
   ['src/features/conversations/service.ts', 'RATE_LIMITS.message'],
   ['src/features/offers/service.ts', 'RATE_LIMITS.offer'],
   ['src/features/listings/service.ts', 'RATE_LIMITS.listingCreate'],
+  ['src/features/listings/service.ts', 'RATE_LIMITS.listingDelete'],
+  ['src/features/conversations/service.ts', 'RATE_LIMITS.conversationClear'],
   ['src/features/listings/images.ts', 'RATE_LIMITS.listingImage'],
   ['src/features/favorites/service.ts', 'RATE_LIMITS.favorite'],
   ['src/features/profiles/service.ts', 'RATE_LIMITS.profileUpdate'],

@@ -108,6 +108,11 @@ export async function applyListingModeration(
     },
   });
   if (!listing) throw new AppError('NOT_FOUND', 'İlan bulunamadı.', 404);
+  if (listing.status === 'DELETED') {
+    // Owner-deleted listings stay read-only history for staff (ADR-019).
+    if (action === 'HIDE' && options.allowNoop) return { id: listing.id, status: 'DELETED' };
+    throw new AppError('LISTING_DELETED', 'İlan sahibi tarafından silindi; üzerinde işlem yapılamaz.', 409);
+  }
 
   const now = new Date();
   let nextStatus: Restorable | 'HIDDEN';

@@ -133,7 +133,7 @@ export type ChangeRoleInput = z.input<typeof changeRoleSchema>;
 
 // ---- Listings -----------------------------------------------------------------------------------
 
-export const ADMIN_LISTING_STATUSES = ['ACTIVE', 'RESERVED', 'SOLD', 'ARCHIVED', 'HIDDEN', 'DRAFT'] as const;
+export const ADMIN_LISTING_STATUSES = ['ACTIVE', 'RESERVED', 'SOLD', 'ARCHIVED', 'HIDDEN', 'DRAFT', 'DELETED'] as const;
 export const listAdminListingsQuerySchema = z.strictObject({
   q: search,
   status: z.enum(ADMIN_LISTING_STATUSES).optional(),

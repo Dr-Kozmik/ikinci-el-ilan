@@ -10,6 +10,7 @@ import {
   isPrismaUniqueViolation,
   requireMemberConversation,
   resolveCampusDisplayName,
+  unhideConversation,
 } from '@/features/conversations/access';
 import { realtimeIdSchema } from '@/features/conversations/contracts';
 import { appendUserEvents, type PendingUserEvent } from '@/features/events/service';
@@ -204,6 +205,7 @@ export async function createOffer(
         where: { id: conversationId },
         data: { updatedAt: created.createdAt },
       });
+      await unhideConversation(tx, conversationId);
 
       const dto = toOfferDTO(created);
       const notification = await createNotificationRecord(tx, {

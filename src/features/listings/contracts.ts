@@ -184,7 +184,8 @@ export type ListingCardDTO = {
   category: ListingCategoryValue;
   materialType: ListingMaterialTypeValue;
   priceMode: z.infer<typeof priceModeSchema>;
-  status: z.infer<typeof listingStatusSchema>;
+  /** DELETED (ADR-019) never reaches public or owner lists; it is only part of the type for staff reads. */
+  status: z.infer<typeof listingStatusSchema> | 'DELETED';
   condition: z.infer<typeof listingConditionSchema> | null;
   courseName?: string;
   departmentName?: string;

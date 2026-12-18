@@ -7,12 +7,18 @@ import { isSignificantListingEdit } from '@/features/moderation/significance';
 import { buildListingSnapshot, parseListingSnapshot } from '@/features/moderation/snapshots';
 import { createNotificationRecord } from '@/features/notifications/service';
 import { db, lockListing } from '@/lib/db';
+import { writeAudit } from '@/lib/audit';
 import { AppError, assert } from '@/lib/errors';
 import type { Actor } from '@/lib/permissions';
 import { isGuest, type Viewer } from '@/lib/viewer';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { discardStoredListingFile, discardStoredListingImage } from '@/lib/storage';
 import { resolveMaterialType } from './categories';
+import {
+  decideListingDeletion,
+  LISTING_IN_DELIVERY_MESSAGE,
+  type ListingDeletionResultDTO,
+} from './deletion-policy';
 import {
   assertListingApproved,
   assertListingEditable,
@@ -508,28 +514,162 @@ export async function updateListing(actor: Actor, id: string, input: unknown): P
   });
 }
 
-export async function deleteListing(actor: Actor, id: string): Promise<void> {
+/**
+ * Owner deletion (ADR-019). Every own listing state can be deleted except one with an agreement in progress.
+ * Unreferenced listings (plain drafts) are deleted; listings with conversations, requests, reports or moderation
+ * submissions become DELETED: hidden from everyone but campus staff, pending requests rejected, favorites
+ * removed, photos and files removed from storage, title kept so existing chats keep their context.
+ */
+export async function deleteListing(actor: Actor, id: string): Promise<ListingDeletionResultDTO> {
   const listingId = marketplaceIdSchema.parse(id);
-  const { images, files } = await db.$transaction(async (tx) => {
+  await enforceRateLimit(RATE_LIMITS.listingDelete, actor.userId);
+  const { mode, images, files } = await db.$transaction(async (tx) => {
     const listing = await lockOwnedListing(tx, actor, listingId);
-    assert(
-      listing.status === 'DRAFT' && listing.moderationStatus === 'DRAFT',
-      'LISTING_NOT_DRAFT',
-      'Yalnızca taslak ilanlar silinebilir.',
-      409,
-    );
-    return tx.listing.delete({
-      where: { id: listingId },
-      select: {
-        images: { select: { storageKey: true } },
-        files: { select: { storageKey: true } },
-      },
+    const [conversations, offers, reports, submissions] = await Promise.all([
+      tx.conversation.count({ where: { listingId } }),
+      tx.offer.count({ where: { listingId } }),
+      tx.report.count({ where: { listingId } }),
+      tx.moderationSubmission.count({ where: { listingId } }),
+    ]);
+    const decision = decideListingDeletion({
+      status: listing.status,
+      acceptedOfferId: listing.acceptedOfferId,
+      conversations,
+      offers,
+      reports,
+      submissions,
     });
+    if (decision === 'BLOCKED') throw new AppError('LISTING_IN_DELIVERY', LISTING_IN_DELIVERY_MESSAGE, 409);
+
+    if (decision === 'HARD') {
+      const removed = await tx.listing.delete({
+        where: { id: listingId },
+        select: {
+          images: { select: { storageKey: true } },
+          files: { select: { storageKey: true } },
+        },
+      });
+      return { mode: 'HARD' as const, ...removed };
+    }
+
+    return { mode: 'SOFT' as const, ...(await softDeleteListing(tx, actor, listing)) };
   });
   await Promise.all([
     ...images.map(({ storageKey }) => discardStoredListingImage(storageKey)),
     ...files.map(({ storageKey }) => discardStoredListingFile(storageKey)),
   ]);
+  return { deleted: true, mode };
+}
+
+async function softDeleteListing(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  listing: Listing,
+): Promise<{ images: { storageKey: string }[]; files: { storageKey: string }[] }> {
+  const listingId = listing.id;
+  const now = new Date();
+
+  // Open interest requests end the way an owner rejection ends them (OfferStatus PENDING -> REJECTED).
+  const pendingOffers = await tx.offer.findMany({
+    where: { listingId, status: 'PENDING' },
+    select: { id: true },
+  });
+  if (pendingOffers.length > 0) {
+    await tx.offer.updateMany({
+      where: { id: { in: pendingOffers.map((offer) => offer.id) }, status: 'PENDING' },
+      data: { status: 'REJECTED' },
+    });
+  }
+  const rejectedOffers = pendingOffers.length
+    ? await tx.offer.findMany({
+        where: { id: { in: pendingOffers.map((offer) => offer.id) } },
+        select: {
+          id: true,
+          listingId: true,
+          conversationId: true,
+          proposerId: true,
+          recipientId: true,
+          amountKurus: true,
+          clientOfferId: true,
+          previousOfferId: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      })
+    : [];
+
+  await tx.moderationSubmission.updateMany({
+    where: { listingId, decision: 'PENDING' },
+    data: { decision: 'WITHDRAWN', decidedAt: now },
+  });
+  const favorites = await tx.favorite.deleteMany({ where: { listingId } });
+
+  const [images, files] = await Promise.all([
+    tx.listingImage.findMany({ where: { listingId }, select: { storageKey: true } }),
+    tx.listingFile.findMany({ where: { listingId }, select: { storageKey: true } }),
+  ]);
+  await tx.listingImage.deleteMany({ where: { listingId } });
+  await tx.listingFile.deleteMany({ where: { listingId } });
+
+  await tx.listing.update({
+    where: { id: listingId },
+    data: { status: 'DELETED', deletedAt: now },
+  });
+
+  await writeAudit(tx, {
+    universityId: actor.universityId,
+    actorId: actor.userId,
+    action: 'OWNER_DELETE_LISTING',
+    targetType: 'LISTING',
+    targetId: listingId,
+    meta: {
+      previousStatus: listing.status,
+      previousModerationStatus: listing.moderationStatus,
+      rejectedOfferIds: rejectedOffers.map((offer) => offer.id),
+      removedFavorites: favorites.count,
+      removedImages: images.length,
+      removedFiles: files.length,
+    },
+  });
+
+  const members = await tx.conversationMember.findMany({
+    where: { conversation: { listingId } },
+    select: { userId: true },
+  });
+  const recipientIds = [...new Set([listing.sellerId, ...members.map((member) => member.userId)])];
+  const pendingEvents: PendingUserEvent[] = recipientIds.map((userId) => ({
+    userId,
+    type: 'listing.updated',
+    payload: { listingId, status: 'DELETED', acceptedOfferId: listing.acceptedOfferId },
+  }));
+  for (const offer of rejectedOffers) {
+    const dto = {
+      ...offer,
+      createdAt: offer.createdAt.toISOString(),
+      updatedAt: offer.updatedAt.toISOString(),
+    };
+    for (const userId of new Set([offer.proposerId, offer.recipientId])) {
+      pendingEvents.push({
+        userId,
+        type: 'offer.updated',
+        payload: { conversationId: offer.conversationId, listingId, offer: dto, listingStatus: 'DELETED' },
+      });
+    }
+    if (offer.proposerId !== listing.sellerId) {
+      const notification = await createNotificationRecord(tx, {
+        userId: offer.proposerId,
+        type: 'OFFER',
+        title: 'Talip olduğun ilan kaldırıldı',
+        body: `${listing.title} ilanı sahibi tarafından kaldırıldı. Mesaj geçmişin korunur.`,
+        href: `/mesajlar/${offer.conversationId}`,
+      });
+      pendingEvents.push({ userId: offer.proposerId, type: 'notification.created', payload: { notification } });
+    }
+  }
+  await appendUserEvents(tx, pendingEvents);
+
+  return { images, files };
 }
 
 /**
@@ -907,9 +1047,11 @@ export async function listOwnListings(actor: Actor, input: OwnListingsInput = {}
     });
   }
 
-  const baseWhere = {
+  // Owner-deleted listings (ADR-019) are gone for their owner: not listed and not counted.
+  const baseWhere: Prisma.ListingWhereInput = {
     universityId: actor.universityId,
     sellerId: actor.userId,
+    status: { not: 'DELETED' },
   };
 
   const [rows, grouped] = await Promise.all([

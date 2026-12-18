@@ -15,12 +15,16 @@ import {
   memberConversationSelect,
   requireMemberConversation,
   resolveCampusDisplayName,
+  unhideConversation,
+  visibleMessagesWhere,
+  visibleOffersWhere,
 } from './access';
 import {
   listConversationsSchema,
   listMessagesSchema,
   realtimeIdSchema,
   sendMessageSchema,
+  type ClearConversationResultDTO,
   type ConversationDetailDTO,
   type ConversationOfferDTO,
   type ConversationPageDTO,
@@ -153,7 +157,8 @@ export async function createOrGetConversation(
       if (
         listing.status === 'DRAFT' ||
         listing.status === 'HIDDEN' ||
-        listing.status === 'ARCHIVED'
+        listing.status === 'ARCHIVED' ||
+        listing.status === 'DELETED'
       ) {
         throw new AppError('LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
       }
@@ -211,7 +216,8 @@ export async function listConversations(
   const rows = await db.conversation.findMany({
     where: {
       listing: { universityId: actor.universityId },
-      members: { some: { userId: actor.userId } },
+      // Conversations the actor deleted stay out of the inbox until a new message or request arrives (ADR-019).
+      members: { some: { userId: actor.userId, hiddenAt: null } },
       OR: boundary
         ? [
             { updatedAt: { lt: boundary.date } },
@@ -239,7 +245,10 @@ export async function listConversations(
       const otherUserId = isBuyer ? row.listing.sellerId : row.buyerId;
       const otherProfile = isBuyer ? row.listing.seller.profile : row.buyer.profile;
       const actorMember = row.members.find((m) => m.userId === actor.userId);
-      const lastMessage = row.messages[0] ?? null;
+      const clearedAt = actorMember?.clearedAt ?? null;
+      const newest = row.messages[0] ?? null;
+      // Only the newest message is loaded; if the actor cleared after it, nothing is left to preview.
+      const lastMessage = newest && (!clearedAt || newest.createdAt > clearedAt) ? newest : null;
 
       let unreadCount = 0;
       if (lastMessage && actorMember?.lastReadMessageId !== lastMessage.id) {
@@ -248,6 +257,7 @@ export async function listConversations(
           where: {
             conversationId: row.id,
             senderId: { not: actor.userId },
+            ...visibleMessagesWhere(clearedAt),
             ...(lastRead
               ? {
                   OR: [
@@ -302,13 +312,13 @@ export async function getConversation(actor: Actor, id: string): Promise<Convers
   const [blockStatus, recentMessagesDesc, offers, latestEventSeq] = await Promise.all([
     getBlockStatus(db, actor.userId, otherUserId),
     db.message.findMany({
-      where: { conversationId },
+      where: { conversationId, ...visibleMessagesWhere(actorMember.clearedAt) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: initialMessageLimit + 1,
       select: messageSelect,
     }),
     db.offer.findMany({
-      where: { conversationId },
+      where: { conversationId, ...visibleOffersWhere(actorMember.clearedAt) },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: offerSelect,
     }),
@@ -350,11 +360,12 @@ export async function listMessages(
   const parsed = listMessagesSchema.parse(input);
   const boundary = decodeRealtimeCursor(parsed.before ?? parsed.cursor, 'messages');
 
-  await requireMemberConversation(db, actor, conversationId);
+  const { actorMember } = await requireMemberConversation(db, actor, conversationId);
 
   const rowsDesc = await db.message.findMany({
     where: {
       conversationId,
+      ...visibleMessagesWhere(actorMember.clearedAt),
       OR: boundary
         ? [
             { createdAt: { lt: boundary.date } },
@@ -412,6 +423,12 @@ export async function sendMessage(
       }
 
       assert(
+        conversation.listing.status !== 'DELETED',
+        'LISTING_DELETED',
+        'Bu ilan sahibi tarafından kaldırıldığı için mesaj gönderilemiyor.',
+        409,
+      );
+      assert(
         conversation.listing.status !== 'HIDDEN' && conversation.listing.moderationStatus !== 'REMOVED',
         'LISTING_UNAVAILABLE',
         'Bu ilan erişime kapatıldığı için mesaj gönderilemiyor.',
@@ -434,6 +451,7 @@ export async function sendMessage(
         where: { id: conversationId },
         data: { updatedAt: created.createdAt },
       });
+      await unhideConversation(tx, conversationId);
 
       await tx.conversationMember.update({
         where: {
@@ -550,5 +568,66 @@ export async function markRead(
       conversationId,
       lastReadMessageId: target.id,
     };
+  });
+}
+
+/**
+ * "Sohbeti sil" (ADR-019): deletes the conversation for the actor only. Messages up to now are hidden for them,
+ * the conversation leaves their inbox, its unread counters and notifications are reset. The other member keeps
+ * the full history, and report-bound moderation still reads everything. A later message or request brings the
+ * conversation back with only the newer messages.
+ */
+export async function clearConversation(
+  actor: Actor,
+  conversationIdInput: string,
+): Promise<ClearConversationResultDTO> {
+  const conversationId = realtimeIdSchema.parse(conversationIdInput);
+  await enforceRateLimit(RATE_LIMITS.conversationClear, actor.userId);
+
+  return db.$transaction(async (tx) => {
+    await requireMemberConversation(tx, actor, conversationId);
+
+    const newest = await tx.message.findFirst({
+      where: { conversationId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, createdAt: true },
+    });
+    const now = new Date();
+    const clearedAt = newest && newest.createdAt > now ? newest.createdAt : now;
+
+    await tx.conversationMember.update({
+      where: { conversationId_userId: { conversationId, userId: actor.userId } },
+      data: {
+        clearedAt,
+        hiddenAt: now,
+        ...(newest ? { lastReadMessageId: newest.id } : {}),
+      },
+    });
+
+    const unread = await tx.notification.findMany({
+      where: { userId: actor.userId, readAt: null, href: `/mesajlar/${conversationId}` },
+      select: { id: true },
+    });
+    if (unread.length > 0) {
+      await tx.notification.updateMany({
+        where: { id: { in: unread.map((row) => row.id) } },
+        data: { readAt: now },
+      });
+    }
+
+    await appendUserEvents(tx, [
+      {
+        userId: actor.userId,
+        type: 'conversation.cleared',
+        payload: { conversationId, clearedAt: clearedAt.toISOString() },
+      },
+      ...unread.map((row) => ({
+        userId: actor.userId,
+        type: 'notification.read' as const,
+        payload: { notificationId: row.id, readAt: now.toISOString() },
+      })),
+    ]);
+
+    return { conversationId, clearedAt: clearedAt.toISOString() };
   });
 }

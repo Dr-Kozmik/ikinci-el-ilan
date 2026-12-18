@@ -1,5 +1,10 @@
 # Project state — 2026-12-17
 
+## Owner deletion (ADR-019, branch feat/delete-listing-chat)
+- Member request: delete a listing instead of only hiding it, and delete message history. "İlanlarım" cards and the owner area of the listing page get "Sil" with a two-step confirm; drafts without history are deleted, listings with chats/requests/reports/submissions become `DELETED` (hidden from everyone but staff, requests rejected, favorites and photos/files removed, `OWNER_DELETE_LISTING` audit). Blocked during an agreement (cancel or finish first).
+- Chat gets "Sohbeti sil" (delete for me): hidden from the member's inbox with history up to that point, unread and notifications reset; reappears with only newer messages when a new message or request arrives. The other member keeps everything.
+- Migrations `20261219000100_deletion_enums`, `20261219000200_listing_and_chat_deletion` (additive). Not deployed.
+
 ## Owner fix batch 2026-12-17 (branch fix/form-signup-chat-admin)
 - Listing form: client + server validation name the failing field (title 3–120, description 10–3000) with a live character counter; `VALIDATION_ERROR` messages now carry the first field error instead of a generic "check the fields".
 - Signup / profile: the department is picked from a select of Akdeniz Üniversitesi Mühendislik Fakültesi departments (`Department.isEngineering`, migration `20261218000300_engineering_departments`); the server rejects any other department.

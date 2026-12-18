@@ -48,6 +48,7 @@ export async function GET(request: Request): Promise<Response> {
       WHERE cm."userId" = ${actor.userId}
         AND l."universityId" = ${actor.universityId}
         AND m."senderId" <> ${actor.userId}
+        AND (cm."clearedAt" IS NULL OR m."createdAt" > cm."clearedAt")
         AND (
           lr."id" IS NULL
           OR m."createdAt" > lr."createdAt"

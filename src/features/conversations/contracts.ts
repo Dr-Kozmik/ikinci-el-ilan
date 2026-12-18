@@ -132,6 +132,11 @@ export type MessagePageDTO = {
   nextCursor: string | null;
 };
 
+export type ClearConversationResultDTO = {
+  conversationId: string;
+  clearedAt: string;
+};
+
 export type MarkReadResultDTO = {
   conversationId: string;
   lastReadMessageId: string;

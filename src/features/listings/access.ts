@@ -33,7 +33,8 @@ export function publicListingDetailWhere(universityId: string): Prisma.ListingWh
  * Listings a viewer may read by id.
  * - Guests see only publicly visible detail listings of the default campus.
  * - Campus staff (MODERATOR / ADMIN) may inspect any listing of their campus.
- * - Regular members see publicly visible detail listings plus their own listings in any status.
+ * - Regular members see publicly visible detail listings plus their own listings in any status except DELETED.
+ * - Owner-deleted listings (ADR-019) are visible to campus staff only (read-only history); everyone else gets 404.
  * Non-owner non-staff viewers trying to access unapproved or removed listings receive 404 (never 403).
  */
 export function listingVisibleTo(actor: Viewer): Prisma.ListingWhereInput {
@@ -43,7 +44,7 @@ export function listingVisibleTo(actor: Viewer): Prisma.ListingWhereInput {
     universityId: actor.universityId,
     OR: [
       publicListingDetailWhere(actor.universityId),
-      { sellerId: actor.userId },
+      { sellerId: actor.userId, status: { not: 'DELETED' } },
     ],
   };
 }
@@ -52,8 +53,9 @@ export function assertListingFound<T>(listing: T): asserts listing is NonNullabl
   assert(listing, 'LISTING_NOT_FOUND', 'İlan bulunamadı.', 404);
 }
 
-export function ownedListingWhere(actor: Actor, id: string) {
-  return { id, universityId: actor.universityId, sellerId: actor.userId };
+/** The actor's own listing; owner-deleted listings (ADR-019) no longer exist for their owner (404). */
+export function ownedListingWhere(actor: Actor, id: string): Prisma.ListingWhereInput {
+  return { id, universityId: actor.universityId, sellerId: actor.userId, status: { not: 'DELETED' } };
 }
 
 export async function lockOwnedListing(tx: Prisma.TransactionClient, actor: Actor, id: string) {

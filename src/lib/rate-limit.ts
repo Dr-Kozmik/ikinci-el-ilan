@@ -64,6 +64,8 @@ export const RATE_LIMITS = {
   listingImage: { purpose: 'listing:image', limit: 30, windowSeconds: 3600, message: 'Bu saat için fotoğraf yükleme sınırına ulaştın.' },
   listingFileUpload: { purpose: 'listing:file-upload', limit: 30, windowSeconds: 3600, message: 'Bu saat için dosya yükleme sınırına ulaştın.' },
   listingFileDownload: { purpose: 'listing:file-download', limit: 60, windowSeconds: 60, message: 'Çok hızlı dosya indiriyorsun. Biraz bekle.' },
+  listingDelete: { purpose: 'listing:delete', limit: 20, windowSeconds: 3600, message: 'Bu saat için ilan silme sınırına ulaştın.' },
+  conversationClear: { purpose: 'conversation:clear', limit: 30, windowSeconds: 3600, message: 'Çok fazla sohbet sildin. Biraz bekle.' },
   favorite: { purpose: 'favorite', limit: 60, windowSeconds: 60, message: 'Çok hızlı işlem yapıyorsun. Biraz bekle.' },
   /** Signed-out browsing (ADR-012): JSON reads (explore, detail, metadata), per client IP; members are not limited here. */
   guestRead: { purpose: 'guest:read', limit: 120, windowSeconds: 60, message: 'Çok fazla istek gönderdin. Biraz bekleyip tekrar dene.' },

@@ -7,6 +7,7 @@ const statuses: Record<string, { label: string; tone: StatusTone }> = {
   SOLD: { label: "Tamamlandı", tone: "neutral" },
   ARCHIVED: { label: "Arşivlendi", tone: "neutral" },
   HIDDEN: { label: "Gizlendi", tone: "negative" },
+  DELETED: { label: "Silindi", tone: "negative" },
   LIKE_NEW: { label: "Yeni gibi", tone: "positive" },
   GOOD: { label: "İyi durumda", tone: "neutral" },
   FAIR: { label: "Kullanılmış", tone: "neutral" },

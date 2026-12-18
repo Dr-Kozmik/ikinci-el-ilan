@@ -1,5 +1,7 @@
 # ADR register
 
+- [ADR-019 owner deletion](019-deletion.md): owners delete own listings in every state except during an agreement (hard delete without history, otherwise `DELETED` status with requests rejected, favorites and photos/files removed, audit); "Sohbeti sil" hides a conversation and its history for one member until a new message arrives.
+
 - [ADR-018 academic sharing redesign](018-academic-sharing-redesign.md): academic navy/orange/turquoise design system (logo files unchanged), free-only sharing with legacy swap preservation, academic categories and private digital resource files, optional profile fields, Taleplerim, password change, draft legal/info pages, and open pilot decisions.
 
 - [ADR-016 passwords and profile photos](016-password-and-profile-photos.md): one-time verification, password login/recovery, optional moderated private profile photos.

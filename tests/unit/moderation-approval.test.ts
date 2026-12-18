@@ -192,7 +192,7 @@ describe('visibility where builders', () => {
       const member = makeActor('USER', 'user_member');
       expect(listingVisibleTo(member)).toEqual({
         universityId: UNI,
-        OR: [publicListingDetailWhere(UNI), { sellerId: 'user_member' }],
+        OR: [publicListingDetailWhere(UNI), { sellerId: 'user_member', status: { not: 'DELETED' } }],
       });
 
       const moderator = makeActor('MODERATOR', 'user_mod');

@@ -24,7 +24,7 @@ import {
 } from "@/features/listings/categories";
 import { StatusBadge } from "./ui/status-badge";
 
-export type ListingStatus = "DRAFT" | "ACTIVE" | "RESERVED" | "SOLD" | "ARCHIVED" | "HIDDEN";
+export type ListingStatus = "DRAFT" | "ACTIVE" | "RESERVED" | "SOLD" | "ARCHIVED" | "HIDDEN" | "DELETED";
 export type ListingCondition = "LIKE_NEW" | "GOOD" | "FAIR";
 export type ListingMode = "FREE" | "SWAP";
 
